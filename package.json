@@ -1,0 +1,23 @@
+{
+  "name": "grid-coding-game",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^4.4.5"
+  },
+  "dependencies": {
+    "mathjs": "^14.0.0",
+    "phaser": "^3.87.0"
+  },
+  "main": "./src/index.js",
+  "keywords": [],
+  "author": "Aayush Chouhan",
+  "license": "ISC",
+  "description": ""
+}

@@ -1,0 +1,260 @@
+:root {
+  --accentColor: #c7c7d1;
+  --primaryColor: #2c2c35;
+  --secondaryColor: #454554;
+  --darkColor: #0e0e10;
+  --backgroundColor: #16161a;
+  --shadowColor: #c7c7d140;
+}
+
+@font-face {
+  font-family: "Helvetica Now Display";
+  src: url("/fonts/Helvetica.ttf") format("truetype");
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  background-color: var(--backgroundColor);
+  font-family: "Helvetica Now Display";
+  color: var(--accentColor);
+  fill: var(--accentColor);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+
+::-webkit-scrollbar {
+  width: 5px;
+}
+
+::-webkit-scrollbar-thumb {
+  width: 1px;
+  background-color: #404040ff;
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: #606060ff;
+}
+
+body,
+html {
+  width: 100vw;
+  height: 100vh;
+}
+
+nav {
+  height: 80px;
+  border-bottom: 1px solid var(--primaryColor);
+  font-family: "Pixelify Sans", sans-serif;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0px 15px;
+}
+
+nav .logo {
+  font-size: 32px;
+  fill: var(--secondaryColor);
+  text-shadow: var(--shadowColor) 1.5px 1.5px 0px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+nav .options {
+  display: flex;
+  align-items: center;
+  gap: 50px;
+}
+
+nav .options a {
+  color: var(--accentColor);
+  text-decoration: none;
+  font-size: 24px;
+}
+
+nav .options a:hover {
+  filter: brightness(1.5);
+}
+
+nav .options .profile {
+  border-radius: 50%;
+  overflow: hidden;
+  width: 50px;
+  height: 50px;
+  border: 1px solid var(--primaryColor);
+}
+
+main {
+  display: flex;
+  height: calc(100% - 115px);
+}
+
+main .column {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--primaryColor);
+  padding: 15px;
+  gap: 15px;
+}
+
+main .column .codeBlock {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 230px
+}
+
+main .column .codeBlock .topBar {
+  height: 60px;
+  background-color: var(--primaryColor);
+  border-radius: 15px 15px 0px 0px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0px 25px;
+}
+
+main .column .codeBlock .topBar .title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+}
+
+main .column .codeBlock .topBar .runButton {
+  background-color: var(--secondaryColor);
+  padding: 5px 17px 5px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 5px;
+  border: 1.5px solid var(--accentColor);
+  font-size: 15px;
+}
+
+main .column .codeBlock .topBar .runButton:hover {
+  filter: brightness(1.2);
+}
+
+main .column .codeBlock .topBar .runButton:active {
+  filter: brightness(0.8);
+}
+
+main .column .codeBlock .topBar .runButton.active {
+  filter: grayscale(1) brightness(0.8) contrast(1.2) saturate(0.8);
+  pointer-events: none;
+}
+
+
+main .column .codeBlock .dataContainer {
+  height: 100%;
+  background-color: var(--darkColor);
+  border-radius: 0px 0px 15px 15px;
+  overflow-y: auto;
+}
+
+main .column .codeBlock .dataContainer .dataBox {
+  height: 100%;
+}
+
+main .column .consoleBlock {
+  height: 40%;
+}
+
+main .column {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-x: hidden;
+}
+
+main .column .canvasContainer {
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+}
+
+main .column .infoBlock {
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+
+main .column .canvasContainer canvas {
+  width: 100%;
+  height: 100%;
+  background-color: #c7c7d1;
+  border-radius: 10px;
+}
+
+main .column .infoBlock .info {
+  width: 100%;
+  height: 100%;
+  border-radius: 15px;
+  background-color: var(--primaryColor);
+}
+
+main .right {
+  width: 80%;
+}
+
+#toast-container {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 1000;
+}
+
+.toast {
+  padding: 10px 20px;
+  border-radius: 5px;
+  color: #fff;
+  background-color: #333;
+  font-size: 14px;
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.3s, transform 0.3s;
+  text-align: center;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+
+/* Smartphones (portrait) ----------- */
+@media only screen and (max-width : 720px) {
+  nav .options {
+    display: none;
+  }
+
+  main {
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+  }
+
+  main .column .infoBlock {
+    display: none;
+  }
+
+  main .column {
+    width: auto;
+  }
+
+  main .right {
+    height: fit-content;
+    flex-shrink: 0;
+  }
+
+}

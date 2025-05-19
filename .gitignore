@@ -1,0 +1,9 @@
+node_modules/
+*.log
+dist/
+build/
+.env
+.vscode/
+.idea/
+.DS_Store
+.hintrc
