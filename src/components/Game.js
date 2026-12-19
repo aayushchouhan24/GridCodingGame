@@ -14,12 +14,15 @@ const FLOOR = 138
 // Each animation step is 6 sheet rows (+78) further down.
 const TRAP = { tl: 31, tr: 33, bl: 57, br: 59, tipl: 18, tipr: 20 }
 const ROCKS = [125, 127], KEY = 113, LEVER_OFF = 0, LEVER_ON = 120
+// public/dungeon/water.png (built from the tileset's water coasts): columns 0-15 hold the shore tiles, rows are 3 foam frames;
+// row 3 holds plain water and submerged-floor variants. Corner keys: n/s = water above/below, w/e = water left/right.
+const WC = { cnw: 0, n: 1, cne: 2, w: 3, e: 5, csw: 6, s: 7, cse: 8, dl: 9, dm: 10, dr: 11, tl: 12, tr: 13, bl: 14, br: 15 }
+const PROP = 0.75 // crates and barrels drawn a bit smaller than a cell, so they sit next to the hero's size
 const HERO = 0 // knight; frame HERO + 14 is its second idle frame
 const hash = (x, y) => ((x * 73856093) ^ (y * 19349663)) >>> 0
 const blocked = (grid, x, y) => (grid[y]?.[x] ?? "#") === "#"
 // A door or gate is seen from the side when its corridor runs left-right (no walls left and right of it)
 const sideways = (grid, x, y) => !(blocked(grid, x - 1, y) && blocked(grid, x + 1, y))
-const frontDoor = (grid, x, y) => "DG".includes(grid[y]?.[x]) && !sideways(grid, x, y)
 
 class Play extends Phaser.Scene {
   constructor() { super("play") }
@@ -27,7 +30,7 @@ class Play extends Phaser.Scene {
   preload() {
     const sheet = (key, file) => this.load.spritesheet(key, `/dungeon/${file}.png`, { frameWidth: 16, frameHeight: 16 })
     sheet("walls", "walls"); sheet("objects", "objects"); sheet("traps", "traps")
-    sheet("doors", "doors"); sheet("heroes", "heroes")
+    sheet("doors", "doors"); sheet("heroes", "heroes"); sheet("water", "water")
     this.load.spritesheet("torch", "/dungeon/torch.png", { frameWidth: 32, frameHeight: 48 })
     this.load.spritesheet("brazier", "/dungeon/brazier2.png", { frameWidth: 48, frameHeight: 48 })
     sheet("coin", "coin"); sheet("flag", "flag"); sheet("flask", "flask")
@@ -53,6 +56,7 @@ class Play extends Phaser.Scene {
     anim("brazier", "brazier", [0, 1, 2, 3, 4, 5], 8)
     anim("candles", "candles", [0, 1, 2], 6)
     anim("exit_open", "exit", [0, 1, 2, 3, 4], 12, 0)
+    for (let c = 0; c < 16; c++) anim(`shore${c}`, "water", [c, c + 16, c + 32], 4)
     // Trap holes in the floor; the spikes pop up and sink back, like the tileset demo
     const pop = [...Array(16).fill(0), 1, 2, 3, 4, 4, 4, 3, 2, 1] // mostly holes, a short burst of spikes
     for (const [k, base] of Object.entries(TRAP)) anim(`spikes_${k}`, "traps", pop.map(i => base + 78 * i), 8)
@@ -62,12 +66,7 @@ class Play extends Phaser.Scene {
     }
     this.anims.create({ key: "loader", frames: this.anims.generateFrameNumbers("loader"), frameRate: 50 })
     this.layer = this.add.container()
-    // The goal is an exit door with a torch on each side; it opens when the hero reaches it
-    this.flag = this.add.container(0, 0, [
-      this.add.sprite(-22, -14, "torch").play("torch"), this.add.sprite(22, -14, "torch").play({ key: "torch", startFrame: 3 }),
-      this.add.sprite(0, -8, "exit", 0),
-    ]).setDepth(2)
-    this.exitDoor = this.flag.list[2]
+    this.flag = this.add.container() // where the goal is; drawTerrain draws the exit itself
     this.player = this.add.sprite(0, 0, "heroes", HERO).play("hero_idle").setDepth(3)
     this.hud = document.querySelector(".hud")
     this.game.events.emit("play-ready")
@@ -83,7 +82,7 @@ class Play extends Phaser.Scene {
     this.drawTerrain(snap, add)
     snap.grid.forEach((row, y) => row.forEach((c, x) => {
       const X = px(x), Y = px(y)
-      if (c === "R") add(this.add.image(X, Y, "props", 1 + (hash(x, y) % 6)), x, y)
+      if (c === "R") add(this.add.image(X, Y + 2, "props", 1 + (hash(x, y) % 6)).setScale(PROP), x, y)
       else if (c === "C" || (c >= "1" && c <= "9")) {
         const coin = this.add.container(X, Y, [this.add.sprite(0, 0, "coin").play({ key: "coin", startFrame: hash(x, y) % 4 })])
         if (c !== "C") coin.add(this.add.text(3, 1, c, { fontFamily: "monospace", fontSize: "9px", color: "#fff", stroke: "#000", strokeThickness: 2 }).setResolution(4))
@@ -110,81 +109,110 @@ class Play extends Phaser.Scene {
     this.gates = Object.entries(this.objects).filter(([k]) => { const [x, y] = k.split(",").map(Number); return snap.grid[y][x] === "G" }).map(([, o]) => o)
     this.setLights(0)
     this.flag.setPosition(px(snap.flag.x), px(snap.flag.y))
-    this.exitDoor.setFrame(0)
     this.player.setPosition(px(snap.start.x), px(snap.start.y)).setAlpha(1).setFlipX(false).play("hero_idle")
     this.dir = "down"
     this.energy = snap.energy
     this.setHud()
     // Zoom the camera onto the map so small levels fill the canvas
     const cam = this.cameras.main
-    cam.setZoom(Math.min(3, VIEW / CELL / (snap.w + 1), VIEW / CELL / (snap.h + 1)))
+    cam.setZoom(this.zoomFor(snap))
     cam.roundPixels = true
     if (!this.vignette && cam.postFX) this.vignette = cam.postFX.addVignette(0.5, 0.5, 0.95, 0.35)
-    cam.centerOn((snap.ox + snap.w / 2) * CELL, (snap.oy + snap.h / 2) * CELL)
+    cam.centerOn((snap.ox + snap.w / 2) * CELL, (snap.oy + snap.h / 2 - 0.5) * CELL) // a little extra room for the wall above
   }
 
-  // Each cell is 2x2 tiles, laid out like the tileset's demo map:
-  // - outside the map: the dark void, with a tall brick face where it borders floor and a stone rim on its sides
-  // - walls inside the map stand on the floor: a stone pillar in a one-wide vertical run, else a brick block
-  // - floor: light stone, with the tileset's border where it meets the void
+  // Each cell is 2x2 tiles, laid out like the tileset's demo map. Every blocked cell near the path becomes one of:
+  // - wall: the dark mass with a tall brick face, where it stands behind a floor (above it)
+  // - water: a pool with stone lips around it and a brick drop with foam under floor that overhangs it
+  // - props: a crate, barrel or vase pile, for a blocked spot too small to be a pool
+  // One step further is a bank of floor with crates and barrels, out of reach across the water; then the dark void. The puzzle is the same: all of these block the hero.
   drawTerrain(snap, add) {
     const { grid, ox, oy, w, h: mh } = snap
     const open = (x, y) => (grid[y]?.[x] ?? "#") !== "#"
-    const inside = (x, y) => x >= ox && x < ox + w && y >= oy && y < oy + mh
-    // Thick wall (part of a 2x2 wall square, or outside the map) draws as the dark mass with a brick face
-    const wall2 = (x, y) => !open(x, y) && !open(x + 1, y) && !open(x, y + 1) && !open(x + 1, y + 1)
-    const isVoid = (x, y) => !open(x, y) && (!inside(x, y) || wall2(x, y) || wall2(x - 1, y) || wall2(x, y - 1) || wall2(x - 1, y - 1))
-    const clear = (x, y) => !isVoid(x, y) // floor, or a thin wall standing on floor
-    const pillar = (x, y) => !open(x, y) && !isVoid(x, y) && open(x - 1, y) && open(x + 1, y) && (!open(x, y - 1) || !open(x, y + 1))
+    // Draw what the camera sees around the map
+    const span = VIEW / CELL / this.zoomFor(snap), RX = Math.ceil((span - w) / 2) + 1, RY = Math.ceil((span - mh) / 2) + 1
+    const X0 = ox - RX, X1 = ox + w + RX, Y0 = oy - RY, Y1 = oy + mh + RY
+    const near = (x, y, d) => { for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) if (open(x + i, y + j)) return true; return false }
+    // Face, ledge, or the row above the ledge of a wall that stands behind a floor
+    const behind = (x, y) => {
+      let k = y + 1
+      while (k <= y + 3 && !open(x, k)) k++
+      return k <= y + 3 && open(x, k) && !open(x, k - 2)
+    }
+    const kind = {}
+    const key = (x, y) => `${x},${y}`
+    for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) if (!open(x, y)) kind[key(x, y)] = behind(x, y) ? "v" : near(x, y, 1) ? "c" : near(x, y, 2) ? "f" : "v"
+    // Group the candidates: big groups are pools, tiny ones are prop piles
+    for (const k0 of Object.keys(kind)) {
+      if (kind[k0] !== "c") continue
+      const group = [k0], seen = new Set(group)
+      for (let i = 0; i < group.length; i++) {
+        const [x, y] = group[i].split(",").map(Number)
+        for (const n of [key(x + 1, y), key(x - 1, y), key(x, y + 1), key(x, y - 1)]) if (kind[n] === "c" && !seen.has(n)) { seen.add(n); group.push(n) }
+      }
+      for (const k of group) kind[k] = group.length <= 2 ? "p" : "w"
+    }
+    // The exit is a door in the wall above the goal: make that spot wall if it is water or props
+    const fx = snap.flag.x, fy = snap.flag.y
+    if (kind[key(fx, fy - 1)]) for (const y of [fy - 1, fy - 2]) if (kind[key(fx, y)]) kind[key(fx, y)] = "v"
+    const water = (x, y) => kind[key(x, y)] === "w"
+    const isVoid = (x, y) => !open(x, y) && (kind[key(x, y)] ?? "v") === "v"
+    const clear = (x, y) => !isVoid(x, y)
     const voidFace = (x, y) => isVoid(x, y) && clear(x, y + 1)
-    const tile = (tx, ty, frame) => add(this.add.image(tx * 16 + 8, ty * 16 + 8, "walls", frame))
+    let tint = 0xffffff // the far bank is drawn darker so it never reads as part of the path
+    const tile = (tx, ty, frame) => add(this.add.image(tx * 16 + 8, ty * 16 + 8, "walls", frame).setTint(tint))
+    // Shore and drop tiles foam in 3 frames; column c of the water sheet, see public/dungeon/water.png
+    const shore = (tx, ty, c) => add(this.add.sprite(tx * 16 + 8, ty * 16 + 8, "water", c).setTint(tint).play({ key: `shore${c}`, startFrame: (tx + ty) % 3 }))
     const ends = (l, r, row) => [l ? row[1] : row[0], r ? row[1] : row[2]]
     const g = this.add.graphics()
     const deco = []
+    // Floor subtile: a stone lip toward water, the tileset's border toward the void
+    const sub = (tx, ty, wy, wx, wd, base) => {
+      if (wy || wx) { // lip tiles are see-through at the edge, so water goes under them
+        add(this.add.image(tx * 16 + 8, ty * 16 + 8, "water", 48))
+        return shore(tx, ty, WC[wy && wx ? `c${wy}${wx}` : wy || wx])
+      }
+      tile(tx, ty, base)
+      if (wd) shore(tx, ty, WC[wd])
+    }
     const floor = (x, y) => {
       const l = isVoid(x - 1, y), r = isVoid(x + 1, y), d = isVoid(x, y + 1)
-      tile(x * 2, y * 2, l ? 137 : FLOOR)
-      tile(x * 2 + 1, y * 2, r ? 139 : FLOOR)
-      tile(x * 2, y * 2 + 1, d ? (l ? 154 : 155) : l ? 137 : FLOOR)
-      tile(x * 2 + 1, y * 2 + 1, d ? (r ? 156 : 155) : r ? 139 : FLOOR)
+      const n = water(x, y - 1) && "n", s = water(x, y + 1) && "s", wl = water(x - 1, y) && "w", wr = water(x + 1, y) && "e"
+      const tx = x * 2, ty = y * 2
+      sub(tx, ty, n, wl, !n && !wl && water(x - 1, y - 1) && "tl", l ? 137 : FLOOR)
+      sub(tx + 1, ty, n, wr, !n && !wr && water(x + 1, y - 1) && "tr", r ? 139 : FLOOR)
+      sub(tx, ty + 1, s, wl, !s && !wl && water(x - 1, y + 1) && "bl", d ? (l ? 154 : 155) : l ? 137 : FLOOR)
+      sub(tx + 1, ty + 1, s, wr, !s && !wr && water(x + 1, y + 1) && "br", d ? (r ? 156 : 155) : r ? 139 : FLOOR)
     }
-    grid.forEach((row, y) => row.forEach((c, x) => {
-      const h = hash(x, y) % 100, tx = x * 2, ty = y * 2
-      if (c !== "#") { floor(x, y); return }
-      if (!isVoid(x, y)) {
-        floor(x, y)
-        if (open(x - 1, y) && open(x + 1, y) && open(x, y - 1) && open(x, y + 1)) {
-          // A lone wall cell: furniture instead of a tiny block (it still blocks the way)
-          add(this.add.image(px(x), px(y), "props", h % 8))
-          return
+    for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
+      const h = hash(x, y) % 100, tx = x * 2, ty = y * 2, k = kind[key(x, y)]
+      if (!k) { floor(x, y); continue }
+      if (k === "p") { floor(x, y); deco.push(["prop", x, y, h % 8]); continue }
+      if (k === "f") { // far bank, across the water
+        tint = 0x8d91a6; floor(x, y); tint = 0xffffff
+        if (h < 60) deco.push(["prop", x, y, h % 8])
+        continue
+      }
+      if (k === "w") {
+        for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) add(this.add.image((tx + i) * 16 + 8, (ty + j) * 16 + 8, "water", 48 + (hash(tx + i, ty + j) % 9 < 7 ? 0 : 1 + (hash(ty + j, tx + i) % 4))))
+        if (!water(x, y - 1)) { // floor or wall overhangs: brick drop with foam
+          shore(tx, ty, water(x - 1, y) && water(x - 1, y - 1) ? WC.dl : WC.dm)
+          shore(tx + 1, ty, water(x + 1, y) && water(x + 1, y - 1) ? WC.dr : WC.dm)
         }
-        if (pillar(x, y)) {
-          const up = !open(x, y - 1), down = !open(x, y + 1)
-          add(this.add.image(px(x), ty * 16 + 8, "walls", up ? 291 : 274))
-          add(this.add.image(px(x), ty * 16 + 24, "walls", down ? 291 : 376))
-          if (!down) add(this.add.image(px(x), ty * 16 + 40, "walls", 393))
-          return
-        }
-        // Free-standing brick block; rounded caps where it ends on floor
-        const L = !open(x - 1, y) && !pillar(x - 1, y), R = !open(x + 1, y) && !pillar(x + 1, y)
-        const [t1, t2] = ends(L, R, [306, 307, 310]), [b1, b2] = ends(L, R, [340, 341, 344])
-        tile(tx, ty, t1); tile(tx + 1, ty, t2); tile(tx, ty + 1, b1); tile(tx + 1, ty + 1, b2)
-        if (L && R && open(x, y + 1) && h < 12) deco.push(["torch", px(x), px(y) - 2])
-        else if (L && R && open(x, y + 1) && h < 18) deco.push(["shield", px(x), px(y) + 2])
-        return
+        continue
       }
       if (voidFace(x, y)) {
         const [a, b] = ends(voidFace(x - 1, y), voidFace(x + 1, y), [86, 87, 88])
         tile(tx, ty + 1, a); tile(tx + 1, ty + 1, b)
         const [c1, c2] = ends(voidFace(x - 1, y), voidFace(x + 1, y), [69, 70, 71])
         tile(tx, ty, c1); tile(tx + 1, ty, c2)
-        if (voidFace(x - 1, y) && voidFace(x + 1, y)) {
+        if (voidFace(x - 1, y) && voidFace(x + 1, y) && !(Math.abs(x - snap.flag.x) <= 1 && y === snap.flag.y - 1)) {
           if (h < 14) deco.push(["torch", px(x), px(y) - 4])
           else if (h < 26) deco.push(["niche", tx, ty])
           else if (h < 34) deco.push(["window", tx, ty])
           else if (h < 40) deco.push(["shield", px(x), px(y)])
         }
-        return
+        continue
       }
       // Dark void; the row above a brick face is the face's ledge, sides touching floor get the stone rim
       const l = clear(x - 1, y), r = clear(x + 1, y), u = clear(x, y - 1)
@@ -194,14 +222,18 @@ class Play extends Phaser.Scene {
         const [a, b] = ends(voidFace(x - 1, y + 1) && !l, voidFace(x + 1, y + 1) && !r, [52, 53, 54])
         tile(tx, ty + 1, a); tile(tx + 1, ty + 1, b)
       } else { tile(tx, ty + 1, l ? 35 : 36); tile(tx + 1, ty + 1, r ? 37 : 36) }
-    }))
-    // Shadow on the floor under the void's wall face, and very faint cell lines so steps are easy to count
-    grid.forEach((row, y) => row.forEach((c, x) => { if (c !== "#" && voidFace(x, y - 1)) g.fillStyle(0x000000, 0.25).fillRect(x * CELL, y * CELL, CELL, 4) }))
+    }
+    // Shadow on the floor under a wall face, and very faint cell lines so steps are easy to count
+    for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) if (open(x, y) && voidFace(x, y - 1)) g.fillStyle(0x000000, 0.25).fillRect(x * CELL, y * CELL, CELL, 4)
     g.lineStyle(1, 0x000000, 0.05)
-    grid.forEach((row, y) => row.forEach((c, x) => { if (inside(x, y) && c !== "#") g.strokeRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1) }))
+    grid.forEach((row, y) => row.forEach((c, x) => { if (c !== "#") g.strokeRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1) }))
     add(g)
-    for (const [kind, X, Y] of deco) {
-      if (kind === "torch") add(this.add.sprite(X, Y, "torch").play({ key: "torch", startFrame: (X + Y) % 6 }))
+    // Exit: a door set in the wall above the goal, or stairs down when the goal has floor above it
+    if (voidFace(fx, fy - 1)) this.exitDoor = add(this.add.sprite(px(fx), fy * CELL - 24, "exit", 0))
+    else { this.exitDoor = null; tile(fx * 2, fy * 2, 180); tile(fx * 2 + 1, fy * 2, 181); tile(fx * 2, fy * 2 + 1, 197); tile(fx * 2 + 1, fy * 2 + 1, 198) }
+    for (const [kind, X, Y, f] of deco) {
+      if (kind === "prop") add(this.add.image(px(X), px(Y) + 2, "props", f).setScale(PROP))
+      else if (kind === "torch") add(this.add.sprite(X, Y, "torch").play({ key: "torch", startFrame: (X + Y) % 6 }))
       else if (kind === "shield") add(this.add.image(X, Y, "objects", 174 + ((X + Y) % 2)))
       else if (kind === "window") { tile(X, Y, 456); tile(X + 1, Y, 457); tile(X, Y + 1, 473); tile(X + 1, Y + 1, 474) } // barred arch
       else { // arched wall niche with candles
@@ -210,6 +242,9 @@ class Play extends Phaser.Scene {
       }
     }
   }
+
+  // Frame at least a small room around the path, so a short corridor sits in its surroundings
+  zoomFor(snap) { return Math.min(2.5, VIEW / CELL / Math.max(snap.w + 2, 10), VIEW / CELL / Math.max(snap.h + 3, 8)) }
 
   setLights(t) {
     for (const l of this.lights) { const go = lightGreen(l.x, t); l.flame.setVisible(!go); l.ready.setVisible(go) }
@@ -235,7 +270,7 @@ class Play extends Phaser.Scene {
         // Walk = a small hop from tile to tile
         await tween({ targets: { p: 0 }, p: 1, duration: speed, onUpdate: tw => { const p = tw.progress; this.player.setPosition(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p - Math.sin(p * Math.PI) * 4) } })
         this.player.setPosition(x1, y1)
-        if (x1 === this.flag.x && y1 === this.flag.y) this.exitDoor.play("exit_open")
+        if (x1 === this.flag.x && y1 === this.flag.y) this.exitDoor?.play("exit_open")
         if (a.energy !== Infinity && a.energy !== null) this.energy = a.energy
         this.setLights(a.time); this.setHud()
       } else if (a.t === "wait") {
@@ -321,5 +356,6 @@ export const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.NO_CENTER },
 })
 
+if (import.meta.env.DEV) window.__game = game // handy for checking renders in dev
 export const scene = () => game.scene.getScene("play")
 export const transition = opts => game.scene.getScene("transition").run(opts)
