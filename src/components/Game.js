@@ -25,7 +25,7 @@ class Play extends Phaser.Scene {
   preload() {
     const sheet = (key, file) => this.load.spritesheet(key, `/dungeon/${file}.png`, { frameWidth: 16, frameHeight: 16 })
     sheet("walls", "walls"); sheet("objects", "objects"); sheet("traps", "traps")
-    sheet("doors", "doors"); sheet("cracks", "cracks"); sheet("heroes", "heroes")
+    sheet("doors", "doors"); sheet("heroes", "heroes")
     this.load.spritesheet("torch", "/dungeon/torch.png", { frameWidth: 32, frameHeight: 48 })
     this.load.spritesheet("brazier", "/dungeon/brazier2.png", { frameWidth: 48, frameHeight: 48 })
     sheet("coin", "coin"); sheet("flag", "flag"); sheet("flask", "flask")
@@ -47,7 +47,7 @@ class Play extends Phaser.Scene {
     anim("torch", "torch", [0, 1, 2, 3, 4, 5], 8)
     anim("brazier", "brazier", [0, 1, 2, 3, 4, 5], 8)
     // Trap holes in the floor; the spikes pop up and sink back, like the tileset demo
-    const pop = [0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4, 3, 2, 1]
+    const pop = [...Array(16).fill(0), 1, 2, 3, 4, 4, 4, 3, 2, 1] // mostly holes, a short burst of spikes
     for (const [k, base] of Object.entries(TRAP)) anim(`spikes_${k}`, "traps", pop.map(i => base + 78 * i), 8)
     for (const k of ["door", "gate", "door_side", "gate_side"]) {
       anim(`${k}_open`, k, [0, 1, 2, 3, 4], 14, 0)
@@ -125,8 +125,14 @@ class Play extends Phaser.Scene {
     const ends = (l, r, row) => [l ? row[1] : row[0], r ? row[1] : row[2]]
     const g = this.add.graphics()
     const deco = []
+    // Floor gets the tileset's light stone border on sides that touch a wall top (not under a wall face, not at pillars)
+    const edge = (x, y) => !open(x, y) && !pillar(x, y)
     const floor = (x, y) => {
-      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const sh = hash(x * 2 + dx, y * 2 + dy) % 100; tile(x * 2 + dx, y * 2 + dy, FLOOR); if (sh < 3) add(this.add.image((x * 2 + dx) * 16 + 8, (y * 2 + dy) * 16 + 8, "cracks", 1 + (sh % 15))) }
+      const l = edge(x - 1, y), r = edge(x + 1, y), d = edge(x, y + 1) && !isFace(x, y + 1)
+      tile(x * 2, y * 2, l ? 137 : FLOOR)
+      tile(x * 2 + 1, y * 2, r ? 139 : FLOOR)
+      tile(x * 2, y * 2 + 1, d ? (l ? 154 : 155) : l ? 137 : FLOOR)
+      tile(x * 2 + 1, y * 2 + 1, d ? (r ? 156 : 155) : r ? 139 : FLOOR)
     }
     grid.forEach((row, y) => row.forEach((c, x) => {
       const h = hash(x, y) % 100, tx = x * 2, ty = y * 2
@@ -142,7 +148,9 @@ class Play extends Phaser.Scene {
       if (isFace(x, y)) {
         const [a, b] = ends(faceLike(x - 1, y), faceLike(x + 1, y), [86, 87, 88])
         tile(tx, ty + 1, a); tile(tx + 1, ty + 1, b)
-        const [c1, c2] = ends(faceLike(x - 1, y), faceLike(x + 1, y), open(x, y - 1) ? [52, 53, 54] : [69, 70, 71])
+        // Wall above: the ledge row sits in that cell and this cell shows the middle bricks; otherwise the ledge is here
+        const ledgeHere = open(x, y - 1) || pillar(x, y - 1)
+        const [c1, c2] = ends(faceLike(x - 1, y), faceLike(x + 1, y), ledgeHere ? [52, 53, 54] : [69, 70, 71])
         tile(tx, ty, c1); tile(tx + 1, ty, c2)
         if (frontDoor(grid, x + 1, y)) deco.push(["torch", px(x) + 6, px(y) - 6])
         else if (frontDoor(grid, x - 1, y)) deco.push(["torch", px(x) - 6, px(y) - 6])
@@ -157,7 +165,7 @@ class Play extends Phaser.Scene {
       const l = open(x - 1, y), r = open(x + 1, y), u = open(x, y - 1)
       tile(tx, ty, u ? (l ? 18 : 19) : l ? 35 : 36)
       tile(tx + 1, ty, u ? (r ? 20 : 19) : r ? 37 : 36)
-      if (faceLike(x, y + 1) && !frontDoor(grid, x, y + 1)) {
+      if (isFace(x, y + 1)) {
         const [a, b] = ends(faceLike(x - 1, y + 1) && !l, faceLike(x + 1, y + 1) && !r, [52, 53, 54])
         tile(tx, ty + 1, a); tile(tx + 1, ty + 1, b)
       } else { tile(tx, ty + 1, l ? 35 : 36); tile(tx + 1, ty + 1, r ? 37 : 36) }
