@@ -371,3 +371,14 @@ main .right .canvasContainer { width: min(100%, calc(100vh - 81px - 30px)); }
 @media only screen and (max-width : 720px) {
   main .right .canvasContainer { width: 100%; }
 }
+
+/* In-game confirm box */
+.ask { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; z-index: 60; }
+.ask.open { display: flex; }
+.askBox { background: var(--primaryColor); border: 1px solid #ffffff22; border-radius: 15px; padding: 22px 24px; width: min(420px, 90vw); box-sizing: border-box; box-shadow: 0 20px 60px #000c; }
+.askBox b { font-family: "Pixelify Sans", sans-serif; font-size: 24px; font-weight: 500; }
+.askBox p { margin: 10px 0 20px; opacity: .8; line-height: 1.45; }
+.askButtons { display: flex; gap: 10px; justify-content: flex-end; }
+.askButtons button { background: transparent; color: inherit; border: 1px solid #ffffff55; border-radius: 6px; padding: 8px 16px; font: inherit; cursor: pointer; }
+.askButtons button.primary { background: #fff; color: #111; border-color: #fff; }
+.askButtons button:hover { filter: brightness(1.2); }

@@ -22,6 +22,21 @@ const rich = text => esc(text).split("```").map((part, i) => i % 2
 ).join("")
 const preview = v => { const s = JSON.stringify(v); return s.length > 400 ? s.slice(0, 400) + " …" : s }
 
+/** In-game confirm box. Resolves true on the main button, false on Cancel, Escape or a click outside. */
+function ask(title, text, okLabel) {
+  const box = document.querySelector(".ask")
+  box.querySelector("b").textContent = title
+  box.querySelector("p").textContent = text
+  box.querySelector("[data-ok]").textContent = okLabel
+  box.classList.add("open")
+  box.querySelector("[data-ok]").focus()
+  return new Promise(done => {
+    const end = ok => { box.classList.remove("open"); box.onclick = document.onkeydown = null; done(ok) }
+    box.onclick = e => { if (e.target.closest("[data-ok]")) end(true); else if (e.target.closest("[data-cancel]") || e.target === box) end(false) }
+    document.onkeydown = e => { if (e.key === "Escape") end(false) }
+  })
+}
+
 function clearConsole() { consoleBox.setValue(""); resetConsoleLine() }
 
 function drawLevel() {
@@ -177,10 +192,10 @@ export function initializeApp() {
     }
     if (act === "map") { stopRun(); seed = Math.floor(Math.random() * 1e9); renderInfo(drawLevel()); log("New random map.", "#ffd23f") }
     if (act === "reset") { editor.setValue(level.starter || `// ${level.goal}\n`, 1) }
-    if (act === "solution" && confirm("Show the solution? It will replace the code in your editor.")) {
+    if (act === "solution") ask("Show the solution?", "It will replace the code in your editor. You can still try it yourself after.", "Show solution").then(ok => {
       // Loaded only when asked for, so the answers are not in the main bundle
-      import("../../scripts/solutions.js").then(m => { stopRun(); editor.setValue(m.default[level.id].trim() + "\n", 1) })
-    }
+      if (ok) import("../../scripts/solutions.js").then(m => { stopRun(); editor.setValue(m.default[level.id].trim() + "\n", 1) })
+    })
     if (act === "next") { stopRun(); goTo(level.index + 1) }
   })
   const fromUrl = levels.find(l => l.id === new URLSearchParams(location.search).get("level"))

@@ -13,6 +13,10 @@ const FLOOR = 138, FLOOR_VARIANTS = [229, 230, 246, 247], WALL_FACE = 87, WALL_T
 const ROCKS = [125, 127], KEY = 113, LEVER_OFF = 0, LEVER_ON = 120
 const HERO = 0 // knight; frame HERO + 14 is its second idle frame
 const hash = (x, y) => ((x * 73856093) ^ (y * 19349663)) >>> 0
+const blocked = (grid, x, y) => (grid[y]?.[x] ?? "#") === "#"
+// A door or gate is seen from the side when its corridor runs left-right (no walls left and right of it)
+const sideways = (grid, x, y) => !(blocked(grid, x - 1, y) && blocked(grid, x + 1, y))
+const frontDoor = (grid, x, y) => "DG".includes(grid[y]?.[x]) && !sideways(grid, x, y)
 // Smooth value noise (0..1) on a 4-tile lattice, for soft patches of darker floor
 const noise = (x, y) => {
   const v = (i, j) => (hash(i + 101, j + 37) % 1000) / 1000, fx = (x % 4) / 4, fy = (y % 4) / 4, i = x >> 2, j = y >> 2
@@ -32,6 +36,8 @@ class Play extends Phaser.Scene {
     sheet("coin", "coin"); sheet("flag", "flag"); sheet("flask", "flask")
     this.load.spritesheet("door", "/dungeon/door.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("gate", "/dungeon/gate.png", { frameWidth: 32, frameHeight: 32 })
+    this.load.spritesheet("door_side", "/dungeon/door_side.png", { frameWidth: 32, frameHeight: 32 })
+    this.load.spritesheet("gate_side", "/dungeon/gate_side.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("loader", "/images/loader.png", { frameWidth: 340, frameHeight: 340 })
     this.load.bitmapFont("myFont", "/fonts/myFont.png", "/fonts/myFont.fnt")
   }
@@ -46,9 +52,10 @@ class Play extends Phaser.Scene {
     anim("torch", "torch", [0, 1, 2, 3, 4, 5], 8)
     anim("brazier", "brazier", [0, 1, 2, 3, 4, 5], 8)
     anim("spikes", "traps", [279, 357, 357, 357, 279, 201], 6)
-    anim("door_open", "door", [0, 1, 2, 3, 4], 14, 0)
-    anim("gate_open", "gate", [0, 1, 2, 3, 4], 14, 0)
-    anim("gate_close", "gate", [4, 3, 2, 1, 0], 14, 0)
+    for (const k of ["door", "gate", "door_side", "gate_side"]) {
+      anim(`${k}_open`, k, [0, 1, 2, 3, 4], 14, 0)
+      anim(`${k}_close`, k, [4, 3, 2, 1, 0], 14, 0)
+    }
     this.anims.create({ key: "loader", frames: this.anims.generateFrameNumbers("loader"), frameRate: 50 })
     this.layer = this.add.container()
     this.flag = this.add.sprite(0, 0, "flag").play("flag").setDepth(2)
@@ -74,8 +81,11 @@ class Play extends Phaser.Scene {
         add(coin, x, y)
       }
       else if (c === "K") add(this.add.image(X, Y, "objects", KEY), x, y)
-      else if (c === "D") add(this.add.sprite(X, Y, "door", 0), x, y)
-      else if (c === "G") add(this.add.sprite(X, Y, "gate", snap.gateOpen ? 4 : 0), x, y)
+      else if (c === "D" || c === "G") {
+        // You pass a front door going up/down; in a left-right corridor it is seen from the side
+        const key = (c === "D" ? "door" : "gate") + (sideways(snap.grid, x, y) ? "_side" : "")
+        add(this.add.sprite(X, Y, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key), x, y)
+      }
       else if (c === "S") add(this.add.image(X, Y, "doors", snap.switches[`${x},${y}`] ? LEVER_ON : LEVER_OFF), x, y)
       else if (c === "T") add(this.add.container(X, Y, [[-8, -8], [8, -8], [-8, 8], [8, 8]].map(([dx, dy]) => this.add.sprite(dx, dy, "traps", 357).play({ key: "spikes", startFrame: hash(x, y) % 6 }))), x, y)
       else if (c === "E") add(this.add.sprite(X, Y, "flask").play("flask"), x, y)
@@ -108,7 +118,9 @@ class Play extends Phaser.Scene {
   // Other wall cells: dark wall top, with the tileset's stone rim on every side that touches floor.
   drawTerrain(grid, add) {
     const open = (x, y) => (grid[y]?.[x] ?? "#") !== "#"
-    const isFace = (x, y) => !open(x, y) && open(x, y + 1)
+    // A wall shows its brick face when floor is below it, or when it sits beside a front-facing door
+    const isFace = (x, y) => !open(x, y) && (open(x, y + 1) || frontDoor(grid, x - 1, y) || frontDoor(grid, x + 1, y))
+    const faceLike = (x, y) => isFace(x, y) || frontDoor(grid, x, y)
     const tile = (tx, ty, frame) => add(this.add.image(tx * 16 + 8, ty * 16 + 8, "walls", frame))
     const g = this.add.graphics()
     const deco = []
@@ -123,16 +135,16 @@ class Play extends Phaser.Scene {
         return
       }
       if (isFace(x, y)) {
-        const L = isFace(x - 1, y), R = isFace(x + 1, y)
+        const L = faceLike(x - 1, y), R = faceLike(x + 1, y)
         // Bottom brick row, rounded where the run of wall stops
         tile(tx, ty + 1, L ? 87 : 86); tile(tx + 1, ty + 1, R ? 87 : 88)
-        if (open(x, y - 1)) {
+        if (open(x, y - 1) && !frontDoor(grid, x - 1, y) && !frontDoor(grid, x + 1, y)) {
           // A one-cell wall between two corridors: its top shows above the bricks
           tile(tx, ty, L ? 19 : 18); tile(tx + 1, ty, R ? 19 : 20)
         } else {
           tile(tx, ty, L ? 53 : 52); tile(tx + 1, ty, R ? 53 : 54)
         }
-        if (L && R) {
+        if (isFace(x - 1, y) && isFace(x + 1, y) && open(x, y + 1)) {
           if (h < 10) deco.push(["torch", px(x), px(y) - 2])
           else if (h < 16) deco.push(["shield", px(x), px(y) + 4])
           else if (h < 21) deco.push(["niche", tx, ty])
@@ -199,12 +211,12 @@ class Play extends Phaser.Scene {
         if (o) tween({ targets: o, y: o.y - 12, alpha: 0, duration: 250 }).then(() => o.destroy())
       } else if (a.t === "open") {
         const o = this.objects[`${a.x},${a.y}`]
-        if (o) await new Promise(done => { o.once("animationcomplete", done); o.play("door_open") })
+        if (o) await new Promise(done => { o.once("animationcomplete", done); o.play(`${o.getData("key")}_open`) })
       } else if (a.t === "press") {
         this.objects[`${a.x},${a.y}`]?.setFrame(a.on ? LEVER_ON : LEVER_OFF)
         await tween({ targets: this.player, scale: 0.85, duration: 80, yoyo: true })
       } else if (a.t === "gate") {
-        for (const o of this.gates) o.play(a.open ? "gate_open" : "gate_close")
+        for (const o of this.gates) o.play(`${o.getData("key")}_${a.open ? "open" : "close"}`)
       } else if (a.t === "trap") {
         this.player.play("hero_idle")
         await tween({ targets: this.player, alpha: 0, angle: 180, scale: 0.3, duration: 400 })
