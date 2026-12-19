@@ -33,6 +33,9 @@ class Play extends Phaser.Scene {
     sheet("coin", "coin"); sheet("flag", "flag"); sheet("flask", "flask")
     this.load.spritesheet("door", "/dungeon/door.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("gate", "/dungeon/gate.png", { frameWidth: 32, frameHeight: 32 })
+    this.load.spritesheet("props", "/dungeon/props.png", { frameWidth: 32, frameHeight: 32 })
+    this.load.spritesheet("candles", "/dungeon/candles.png", { frameWidth: 32, frameHeight: 32 })
+    this.load.spritesheet("exit", "/dungeon/exit.png", { frameWidth: 32, frameHeight: 48 })
     this.load.spritesheet("door_side", "/dungeon/door_side.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("gate_side", "/dungeon/gate_side.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("loader", "/images/loader.png", { frameWidth: 340, frameHeight: 340 })
@@ -48,6 +51,8 @@ class Play extends Phaser.Scene {
     anim("flask", "flask", [0, 1, 2, 3], 6)
     anim("torch", "torch", [0, 1, 2, 3, 4, 5], 8)
     anim("brazier", "brazier", [0, 1, 2, 3, 4, 5], 8)
+    anim("candles", "candles", [0, 1, 2], 6)
+    anim("exit_open", "exit", [0, 1, 2, 3, 4], 12, 0)
     // Trap holes in the floor; the spikes pop up and sink back, like the tileset demo
     const pop = [...Array(16).fill(0), 1, 2, 3, 4, 4, 4, 3, 2, 1] // mostly holes, a short burst of spikes
     for (const [k, base] of Object.entries(TRAP)) anim(`spikes_${k}`, "traps", pop.map(i => base + 78 * i), 8)
@@ -57,7 +62,12 @@ class Play extends Phaser.Scene {
     }
     this.anims.create({ key: "loader", frames: this.anims.generateFrameNumbers("loader"), frameRate: 50 })
     this.layer = this.add.container()
-    this.flag = this.add.sprite(0, 0, "flag").play("flag").setDepth(2)
+    // The goal is an exit door with a torch on each side; it opens when the hero reaches it
+    this.flag = this.add.container(0, 0, [
+      this.add.sprite(-22, -14, "torch").play("torch"), this.add.sprite(22, -14, "torch").play({ key: "torch", startFrame: 3 }),
+      this.add.sprite(0, -8, "exit", 0),
+    ]).setDepth(2)
+    this.exitDoor = this.flag.list[2]
     this.player = this.add.sprite(0, 0, "heroes", HERO).play("hero_idle").setDepth(3)
     this.hud = document.querySelector(".hud")
     this.game.events.emit("play-ready")
@@ -73,7 +83,7 @@ class Play extends Phaser.Scene {
     this.drawTerrain(snap, add)
     snap.grid.forEach((row, y) => row.forEach((c, x) => {
       const X = px(x), Y = px(y)
-      if (c === "R") add(this.add.container(X, Y, [this.add.image(-5, 2, "objects", ROCKS[hash(x, y) % 2]), this.add.image(6, 6, "objects", ROCKS[(hash(x, y) + 1) % 2])]), x, y)
+      if (c === "R") add(this.add.image(X, Y, "props", 1 + (hash(x, y) % 6)), x, y)
       else if (c === "C" || (c >= "1" && c <= "9")) {
         const coin = this.add.container(X, Y, [this.add.sprite(0, 0, "coin").play({ key: "coin", startFrame: hash(x, y) % 4 })])
         if (c !== "C") coin.add(this.add.text(3, 1, c, { fontFamily: "monospace", fontSize: "9px", color: "#fff", stroke: "#000", strokeThickness: 2 }).setResolution(4))
@@ -100,6 +110,7 @@ class Play extends Phaser.Scene {
     this.gates = Object.entries(this.objects).filter(([k]) => { const [x, y] = k.split(",").map(Number); return snap.grid[y][x] === "G" }).map(([, o]) => o)
     this.setLights(0)
     this.flag.setPosition(px(snap.flag.x), px(snap.flag.y))
+    this.exitDoor.setFrame(0)
     this.player.setPosition(px(snap.start.x), px(snap.start.y)).setAlpha(1).setFlipX(false).play("hero_idle")
     this.dir = "down"
     this.energy = snap.energy
@@ -122,7 +133,7 @@ class Play extends Phaser.Scene {
     const inside = (x, y) => x >= ox && x < ox + w && y >= oy && y < oy + mh
     const isVoid = (x, y) => !open(x, y) && !inside(x, y)
     const pillar = (x, y) => !open(x, y) && inside(x, y) && open(x - 1, y) && open(x + 1, y) && (!open(x, y - 1) || !open(x, y + 1))
-    const voidFace = (x, y) => isVoid(x, y) && open(x, y + 1)
+    const voidFace = (x, y) => isVoid(x, y) && (open(x, y + 1) || inside(x, y + 1))
     const tile = (tx, ty, frame) => add(this.add.image(tx * 16 + 8, ty * 16 + 8, "walls", frame))
     const ends = (l, r, row) => [l ? row[1] : row[0], r ? row[1] : row[2]]
     const g = this.add.graphics()
@@ -139,6 +150,11 @@ class Play extends Phaser.Scene {
       if (c !== "#") { floor(x, y); return }
       if (inside(x, y)) {
         floor(x, y)
+        if (open(x - 1, y) && open(x + 1, y) && open(x, y - 1) && open(x, y + 1)) {
+          // A lone wall cell: furniture instead of a tiny block (it still blocks the way)
+          add(this.add.image(px(x), px(y), "props", h % 8))
+          return
+        }
         if (pillar(x, y)) {
           const up = !open(x, y - 1), down = !open(x, y + 1)
           add(this.add.image(px(x), ty * 16 + 8, "walls", up ? 291 : 274))
@@ -161,7 +177,9 @@ class Play extends Phaser.Scene {
         tile(tx, ty, c1); tile(tx + 1, ty, c2)
         if (voidFace(x - 1, y) && voidFace(x + 1, y)) {
           if (h < 14) deco.push(["torch", px(x), px(y) - 4])
-          else if (h < 22) deco.push(["niche", tx, ty])
+          else if (h < 26) deco.push(["niche", tx, ty])
+          else if (h < 34) deco.push(["window", tx, ty])
+          else if (h < 40) deco.push(["shield", px(x), px(y)])
         }
         return
       }
@@ -182,7 +200,11 @@ class Play extends Phaser.Scene {
     for (const [kind, X, Y] of deco) {
       if (kind === "torch") add(this.add.sprite(X, Y, "torch").play({ key: "torch", startFrame: (X + Y) % 6 }))
       else if (kind === "shield") add(this.add.image(X, Y, "objects", 174 + ((X + Y) % 2)))
-      else { tile(X, Y, 442); tile(X + 1, Y, 443); tile(X, Y + 1, 459); tile(X + 1, Y + 1, 460) } // arched wall niche
+      else if (kind === "window") { tile(X, Y, 456); tile(X + 1, Y, 457); tile(X, Y + 1, 473); tile(X + 1, Y + 1, 474) } // barred arch
+      else { // arched wall niche with candles
+        tile(X, Y, 442); tile(X + 1, Y, 443); tile(X, Y + 1, 459); tile(X + 1, Y + 1, 460)
+        add(this.add.sprite(X * 16 + 16, Y * 16 + 18, "candles").play({ key: "candles", startFrame: (X + Y) % 3 }))
+      }
     }
   }
 
@@ -210,6 +232,7 @@ class Play extends Phaser.Scene {
         // Walk = a small hop from tile to tile
         await tween({ targets: { p: 0 }, p: 1, duration: speed, onUpdate: tw => { const p = tw.progress; this.player.setPosition(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p - Math.sin(p * Math.PI) * 4) } })
         this.player.setPosition(x1, y1)
+        if (x1 === this.flag.x && y1 === this.flag.y) this.exitDoor.play("exit_open")
         if (a.energy !== Infinity && a.energy !== null) this.energy = a.energy
         this.setLights(a.time); this.setHud()
       } else if (a.t === "wait") {
