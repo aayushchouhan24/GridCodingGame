@@ -73,7 +73,7 @@ function loadLevel(index, keepSeed) {
   if (!keepSeed) seed = Math.floor(Math.random() * 1e9)
   store.set("gcg-level", level.index)
   history.replaceState(null, "", `?level=${level.id}`)
-  editor.setValue(store.get(`gcg-code-${level.id}`, null) ?? level.starter || `// ${level.goal}\n`, 1)
+  editor.setValue(store.get(`gcg-code-${level.id}`, null) ?? (level.starter || `// ${level.goal}\n`), 1)
   const run = drawLevel()
   renderInfo(run)
   clearConsole()
