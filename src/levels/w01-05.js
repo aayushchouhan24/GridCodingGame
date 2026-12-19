@@ -12,12 +12,12 @@ down(2)    // then 2 tiles down
 \`\`\`
 Commands: \`right(n)\` \`left(n)\` \`up(n)\` \`down(n)\`. Walls and crates stop you.`,
     levels: [
-      { name: 'First Steps', goal: 'Walk right to the flag.', map: ['P..F'], starter: '// Move 3 tiles to the right\n', hint: 'right(3)' },
-      { name: 'Straight Path', goal: 'The flag is 5 tiles down.', map: ['P', '.', '.', '.', '.', 'F'], starter: '', hint: 'down(5) moves down 5 tiles.' },
-      { name: 'The Turn', goal: 'Go right, then turn down to the flag.', map: ['P...', '###.', '###.', '###F'], hint: 'Two lines: first right, then down.' },
+      { name: 'First Steps', goal: 'Walk right to the flag.', map: ['R.P..F.R', '........', '.R....R.'], starter: '// Move 3 tiles to the right\n', hint: 'right(3)' },
+      { name: 'Straight Path', goal: 'The flag is 5 tiles down.', map: ['##.P.##', 'R.....R', '.##.##.', '.......', 'R.....R', '...F...'], starter: '', hint: 'down(5) moves down 5 tiles.' },
+      { name: 'The Turn', goal: 'Go right, then turn down to the flag.', map: ['.P...#', '.##...', '......', 'R...F.', 'RR...R'], hint: 'Two lines: first right, then down.' },
       {
         name: 'Corner Challenge', goal: 'Follow the L-shaped path. Count each part.',
-        map: ['P..####', '##.####', '##....#', '#####.#', '#####.F'],
+        map: ['.P..#####', 'R...#####', '.......##', '.##....R.', 'R......F.', 'RR..R...R'],
         hint: 'right(2), down(2), then keep counting tiles.',
       },
       {

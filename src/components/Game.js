@@ -17,12 +17,8 @@ const ROCKS = [125, 127], KEY = 113, LEVER_OFF = 0, LEVER_ON = 120
 // public/dungeon/water.png (built from the tileset's water coasts): columns 0-15 hold the shore tiles, rows are 3 foam frames;
 // row 3 holds plain water and submerged-floor variants. Corner keys: n/s = water above/below, w/e = water left/right.
 const WC = { cnw: 0, n: 1, cne: 2, w: 3, e: 5, csw: 6, s: 7, cse: 8, dl: 9, dm: 10, dr: 11, tl: 12, tr: 13, bl: 14, br: 15 }
-const PROP = 0.75 // crates and barrels drawn a bit smaller than a cell, so they sit next to the hero's size
 const HERO = 0 // knight; frame HERO + 14 is its second idle frame
 const hash = (x, y) => ((x * 73856093) ^ (y * 19349663)) >>> 0
-const blocked = (grid, x, y) => (grid[y]?.[x] ?? "#") === "#"
-// A door or gate is seen from the side when its corridor runs left-right (no walls left and right of it)
-const sideways = (grid, x, y) => !(blocked(grid, x - 1, y) && blocked(grid, x + 1, y))
 
 class Play extends Phaser.Scene {
   constructor() { super("play") }
@@ -36,9 +32,11 @@ class Play extends Phaser.Scene {
     sheet("coin", "coin"); sheet("flag", "flag"); sheet("flask", "flask")
     this.load.spritesheet("door", "/dungeon/door.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("gate", "/dungeon/gate.png", { frameWidth: 32, frameHeight: 32 })
-    this.load.spritesheet("props", "/dungeon/props.png", { frameWidth: 32, frameHeight: 32 })
+    this.load.spritesheet("props", "/dungeon/props.png", { frameWidth: 16, frameHeight: 32 })
     this.load.spritesheet("candles", "/dungeon/candles.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("exit", "/dungeon/exit.png", { frameWidth: 32, frameHeight: 48 })
+    this.load.spritesheet("chest", "/dungeon/chest.png", { frameWidth: 32, frameHeight: 16 })
+    this.load.spritesheet("walldoor", "/dungeon/walldoor.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("door_side", "/dungeon/door_side.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("gate_side", "/dungeon/gate_side.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("loader", "/images/loader.png", { frameWidth: 340, frameHeight: 340 })
@@ -56,6 +54,8 @@ class Play extends Phaser.Scene {
     anim("brazier", "brazier", [0, 1, 2, 3, 4, 5], 8)
     anim("candles", "candles", [0, 1, 2], 6)
     anim("exit_open", "exit", [0, 1, 2, 3, 4], 12, 0)
+    anim("chest_open", "chest", [0, 1, 2, 3, 4], 10, 0)
+    anim("walldoor_open", "walldoor", [0, 1], 6, 0)
     for (let c = 0; c < 16; c++) anim(`shore${c}`, "water", [c, c + 16, c + 32], 4)
     // Trap holes in the floor; the spikes pop up and sink back, like the tileset demo
     const pop = [...Array(16).fill(0), 1, 2, 3, 4, 4, 4, 3, 2, 1] // mostly holes, a short burst of spikes
@@ -79,10 +79,12 @@ class Play extends Phaser.Scene {
     this.objects = {}
     this.lights = []
     const add = (o, x, y) => { this.layer.add(o); if (x !== undefined) this.objects[`${x},${y}`] = o; return o }
+    this.extra?.forEach(o => o.destroy())
+    this.extra = [] // things drawn outside the layer, removed on the next show
     this.drawTerrain(snap, add)
     snap.grid.forEach((row, y) => row.forEach((c, x) => {
       const X = px(x), Y = px(y)
-      if (c === "R") add(this.add.image(X, Y + 2, "props", 1 + (hash(x, y) % 6)).setScale(PROP), x, y)
+      if (c === "R") add(this.props(x, y), x, y)
       else if (c === "C" || (c >= "1" && c <= "9")) {
         const coin = this.add.container(X, Y, [this.add.sprite(0, 0, "coin").play({ key: "coin", startFrame: hash(x, y) % 4 })])
         if (c !== "C") coin.add(this.add.text(3, 1, c, { fontFamily: "monospace", fontSize: "9px", color: "#fff", stroke: "#000", strokeThickness: 2 }).setResolution(4))
@@ -90,8 +92,7 @@ class Play extends Phaser.Scene {
       }
       else if (c === "K") add(this.add.image(X, Y, "objects", KEY), x, y)
       else if (c === "D" || c === "G") {
-        // You pass a front door going up/down; in a left-right corridor it is seen from the side
-        const side = sideways(snap.grid, x, y), key = (c === "D" ? "door" : "gate") + (side ? "_side" : "")
+        const key = c === "D" ? "door" : "gate"
         add(this.add.sprite(X, Y, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key), x, y)
       }
       else if (c === "S") add(this.add.image(X, Y, "doors", snap.switches[`${x},${y}`] ? LEVER_ON : LEVER_OFF), x, y)
@@ -118,51 +119,46 @@ class Play extends Phaser.Scene {
     cam.setZoom(this.zoomFor(snap))
     cam.roundPixels = true
     if (!this.vignette && cam.postFX) this.vignette = cam.postFX.addVignette(0.5, 0.5, 0.95, 0.35)
-    cam.centerOn((snap.ox + snap.w / 2) * CELL, (snap.oy + snap.h / 2 - 0.5) * CELL) // a little extra room for the wall above
+    const room = this.roomFor(snap)
+    cam.centerOn(room.cx * CELL, room.cy * CELL)
   }
 
-  // Each cell is 2x2 tiles, laid out like the tileset's demo map. Every blocked cell near the path becomes one of:
-  // - wall: the dark mass with a tall brick face, where it stands behind a floor (above it)
-  // - water: a pool with stone lips around it and a brick drop with foam under floor that overhangs it
-  // - props: a crate, barrel or vase pile, for a blocked spot too small to be a pool
-  // One step further is a bank of floor with crates and barrels, out of reach across the water; then the dark void. The puzzle is the same: all of these block the hero.
+  // The level sits in one rectangular room (see roomFor): a brick wall along its top, the stone rim on the other sides.
+  // Inside the room every blocked cell is water, with stone lips and a brick drop with foam where floor overhangs it;
+  // a lone blocked cell is a pair of barrels or vases. Outside the room is the dark void. Each cell is 2x2 tiles.
   drawTerrain(snap, add) {
-    const { grid, ox, oy, w, h: mh } = snap
+    const { grid } = snap
     const open = (x, y) => (grid[y]?.[x] ?? "#") !== "#"
-    // Draw what the camera sees around the map
-    const span = VIEW / CELL / this.zoomFor(snap), RX = Math.ceil((span - w) / 2) + 1, RY = Math.ceil((span - mh) / 2) + 1
-    const X0 = ox - RX, X1 = ox + w + RX, Y0 = oy - RY, Y1 = oy + mh + RY
-    const near = (x, y, d) => { for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) if (open(x + i, y + j)) return true; return false }
-    // Face, ledge, or the row above the ledge of a wall that stands behind a floor
-    const behind = (x, y) => {
-      let k = y + 1
-      while (k <= y + 3 && !open(x, k)) k++
-      return k <= y + 3 && open(x, k) && !open(x, k - 2)
-    }
+    const room = this.roomFor(snap), inRoom = (x, y) => x >= room.x0 && x < room.x1 && y >= room.y0 && y < room.y1
+    // Draw what the camera sees
+    const span = VIEW / CELL / this.zoomFor(snap)
+    const X0 = Math.floor(room.cx - span / 2) - 1, X1 = Math.ceil(room.cx + span / 2) + 1, Y0 = Math.floor(room.cy - span / 2) - 1, Y1 = Math.ceil(room.cy + span / 2) + 1
     const kind = {}
     const key = (x, y) => `${x},${y}`
-    for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) if (!open(x, y)) kind[key(x, y)] = behind(x, y) ? "v" : near(x, y, 1) ? "c" : near(x, y, 2) ? "f" : "v"
-    // Group the candidates: big groups are pools, tiny ones are prop piles
-    for (const k0 of Object.keys(kind)) {
-      if (kind[k0] !== "c") continue
-      const group = [k0], seen = new Set(group)
-      for (let i = 0; i < group.length; i++) {
-        const [x, y] = group[i].split(",").map(Number)
-        for (const n of [key(x + 1, y), key(x - 1, y), key(x, y + 1), key(x, y - 1)]) if (kind[n] === "c" && !seen.has(n)) { seen.add(n); group.push(n) }
+    // Wall pieces inside the room: one cell is a pillar, two or more rows deep is a wall block with a brick face,
+    // a single row is a water channel. Anything joined to the room's edge is the room's own wall.
+    for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
+      if (open(x, y) || kind[key(x, y)]) continue
+      if (!inRoom(x, y)) { kind[key(x, y)] = "v"; continue }
+      const part = [[x, y]], seen = new Set([key(x, y)])
+      let edge = false
+      for (let i = 0; i < part.length; i++) {
+        const [a, b] = part[i]
+        if (a === room.x0 || a === room.x1 - 1 || b === room.y0 || b === room.y1 - 1) edge = true
+        for (const [c, d] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]]) if (inRoom(c, d) && !open(c, d) && !seen.has(key(c, d))) { seen.add(key(c, d)); part.push([c, d]) }
       }
-      for (const k of group) kind[k] = group.length <= 2 ? "p" : "w"
+      const rows = new Set(part.map(([, b]) => b)).size
+      const k = edge || rows >= 2 ? "v" : part.length === 1 ? "pillar" : "w"
+      for (const [a, b] of part) kind[key(a, b)] = k
     }
-    // The exit is a door in the wall above the goal: make that spot wall if it is water or props
     const fx = snap.flag.x, fy = snap.flag.y
-    if (kind[key(fx, fy - 1)]) for (const y of [fy - 1, fy - 2]) if (kind[key(fx, y)]) kind[key(fx, y)] = "v"
     const water = (x, y) => kind[key(x, y)] === "w"
     const isVoid = (x, y) => !open(x, y) && (kind[key(x, y)] ?? "v") === "v"
     const clear = (x, y) => !isVoid(x, y)
     const voidFace = (x, y) => isVoid(x, y) && clear(x, y + 1)
-    let tint = 0xffffff // the far bank is drawn darker so it never reads as part of the path
-    const tile = (tx, ty, frame) => add(this.add.image(tx * 16 + 8, ty * 16 + 8, "walls", frame).setTint(tint))
+    const tile = (tx, ty, frame) => add(this.add.image(tx * 16 + 8, ty * 16 + 8, "walls", frame))
     // Shore and drop tiles foam in 3 frames; column c of the water sheet, see public/dungeon/water.png
-    const shore = (tx, ty, c) => add(this.add.sprite(tx * 16 + 8, ty * 16 + 8, "water", c).setTint(tint).play({ key: `shore${c}`, startFrame: (tx + ty) % 3 }))
+    const shore = (tx, ty, c) => add(this.add.sprite(tx * 16 + 8, ty * 16 + 8, "water", c).play({ key: `shore${c}`, startFrame: (tx + ty) % 3 }))
     const ends = (l, r, row) => [l ? row[1] : row[0], r ? row[1] : row[2]]
     const g = this.add.graphics()
     const deco = []
@@ -175,22 +171,22 @@ class Play extends Phaser.Scene {
       tile(tx, ty, base)
       if (wd) shore(tx, ty, WC[wd])
     }
+    const plain = (tx, ty) => hash(ty, tx) % 23 === 0 ? 228 + (hash(tx, ty) % 2) : FLOOR
     const floor = (x, y) => {
       const l = isVoid(x - 1, y), r = isVoid(x + 1, y), d = isVoid(x, y + 1)
       const n = water(x, y - 1) && "n", s = water(x, y + 1) && "s", wl = water(x - 1, y) && "w", wr = water(x + 1, y) && "e"
       const tx = x * 2, ty = y * 2
-      sub(tx, ty, n, wl, !n && !wl && water(x - 1, y - 1) && "tl", l ? 137 : FLOOR)
-      sub(tx + 1, ty, n, wr, !n && !wr && water(x + 1, y - 1) && "tr", r ? 139 : FLOOR)
-      sub(tx, ty + 1, s, wl, !s && !wl && water(x - 1, y + 1) && "bl", d ? (l ? 154 : 155) : l ? 137 : FLOOR)
-      sub(tx + 1, ty + 1, s, wr, !s && !wr && water(x + 1, y + 1) && "br", d ? (r ? 156 : 155) : r ? 139 : FLOOR)
+      sub(tx, ty, n, wl, !n && !wl && water(x - 1, y - 1) && "tl", l ? 137 : plain(tx, ty))
+      sub(tx + 1, ty, n, wr, !n && !wr && water(x + 1, y - 1) && "tr", r ? 139 : plain(tx + 1, ty))
+      sub(tx, ty + 1, s, wl, !s && !wl && water(x - 1, y + 1) && "bl", d ? (l ? 154 : 155) : l ? 137 : plain(tx, ty + 1))
+      sub(tx + 1, ty + 1, s, wr, !s && !wr && water(x + 1, y + 1) && "br", d ? (r ? 156 : 155) : r ? 139 : plain(tx + 1, ty + 1))
     }
     for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
       const h = hash(x, y) % 100, tx = x * 2, ty = y * 2, k = kind[key(x, y)]
       if (!k) { floor(x, y); continue }
-      if (k === "p") { floor(x, y); deco.push(["prop", x, y, h % 8]); continue }
-      if (k === "f") { // far bank, across the water
-        tint = 0x8d91a6; floor(x, y); tint = 0xffffff
-        if (h < 60) deco.push(["prop", x, y, h % 8])
+      if (k === "pillar") { // stone pillar standing on the floor
+        floor(x, y)
+        deco.push(["pillar", x, y]) // drawn last: its top reaches into the cell above
         continue
       }
       if (k === "w") {
@@ -228,11 +224,12 @@ class Play extends Phaser.Scene {
     g.lineStyle(1, 0x000000, 0.05)
     grid.forEach((row, y) => row.forEach((c, x) => { if (c !== "#") g.strokeRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1) }))
     add(g)
-    // Exit: a door set in the wall above the goal, or stairs down when the goal has floor above it
-    if (voidFace(fx, fy - 1)) this.exitDoor = add(this.add.sprite(px(fx), fy * CELL - 24, "exit", 0))
-    else { this.exitDoor = null; tile(fx * 2, fy * 2, 180); tile(fx * 2 + 1, fy * 2, 181); tile(fx * 2, fy * 2 + 1, 197); tile(fx * 2 + 1, fy * 2 + 1, 198) }
+    // Goal: a door set in the wall above it, else a treasure chest on it; either opens when the hero arrives
+    this.exitDoor = voidFace(fx, fy - 1) ? add(this.add.sprite(px(fx), px(fy - 1), "walldoor", 0)) : this.add.sprite(px(fx), px(fy) + 8, "chest", 0).setDepth(4) // in front of the hero, who stands behind it
+    if (this.exitDoor.texture.key === "chest") this.extra.push(this.exitDoor)
     for (const [kind, X, Y, f] of deco) {
-      if (kind === "prop") add(this.add.image(px(X), px(Y) + 2, "props", f).setScale(PROP))
+      if (kind === "prop") add(this.props(X, Y))
+      else if (kind === "pillar") for (const [f, dy] of [[274, -8], [291, 8], [393, 24]]) add(this.add.image(px(X), Y * CELL + dy, "walls", f))
       else if (kind === "torch") add(this.add.sprite(X, Y, "torch").play({ key: "torch", startFrame: (X + Y) % 6 }))
       else if (kind === "shield") add(this.add.image(X, Y, "objects", 174 + ((X + Y) % 2)))
       else if (kind === "window") { tile(X, Y, 456); tile(X + 1, Y, 457); tile(X, Y + 1, 473); tile(X + 1, Y + 1, 474) } // barred arch
@@ -243,8 +240,34 @@ class Play extends Phaser.Scene {
     }
   }
 
-  // Frame at least a small room around the path, so a short corridor sits in its surroundings
-  zoomFor(snap) { return Math.min(2.5, VIEW / CELL / Math.max(snap.w + 2, 10), VIEW / CELL / Math.max(snap.h + 3, 8)) }
+  // The room around the level: one cell of water on the sides and below, the top wall right above the first row,
+  // and at least 9x5 so a short corridor still sits in a room
+  roomFor(snap) {
+    const x0 = snap.ox, x1 = snap.ox + snap.w, y0 = snap.oy, y1 = snap.oy + snap.h
+    return { x0, x1, y0, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 - 1 } // centre a bit higher to show the top wall
+  }
+  // Fit the room plus its top wall and a rim of void
+  zoomFor(snap) { const r = this.roomFor(snap); return Math.min(2.5, VIEW / CELL / (r.x1 - r.x0 + 1), VIEW / CELL / (r.y1 - r.y0 + 3)) }
+  // Two barrels, vases or crates side by side, at the hero's scale (public/dungeon/props.png: 8 items, 16x32)
+  props(x, y) {
+    const h = hash(x, y)
+    return this.add.container(px(x), y * CELL, [this.add.image(-7, 1, "props", h % 8).setOrigin(0.5, 0), this.add.image(7, 5, "props", (h >> 4) % 8).setOrigin(0.5, 0)])
+  }
+
+  // At the goal: open the door and walk through it, or open the chest with gold popping out
+  async reachGoal() {
+    const goal = this.exitDoor, tween = cfg => new Promise(done => this.tweens.add({ ...cfg, onComplete: done }))
+    goal.play(goal.texture.key + "_open")
+    if (goal.texture.key === "walldoor") {
+      this.player.play("hero_walk")
+      await tween({ targets: this.player, y: this.player.y - 26, alpha: 0, duration: 450, delay: 200 })
+    } else {
+      this.player.setY(this.player.y - 6)
+      const gold = this.add.sprite(goal.x, goal.y - 4, "coin").play("coin").setDepth(5)
+      this.extra.push(gold)
+      await tween({ targets: gold, y: gold.y - 18, alpha: 0, duration: 700, delay: 150 })
+    }
+  }
 
   setLights(t) {
     for (const l of this.lights) { const go = lightGreen(l.x, t); l.flame.setVisible(!go); l.ready.setVisible(go) }
@@ -270,7 +293,7 @@ class Play extends Phaser.Scene {
         // Walk = a small hop from tile to tile
         await tween({ targets: { p: 0 }, p: 1, duration: speed, onUpdate: tw => { const p = tw.progress; this.player.setPosition(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p - Math.sin(p * Math.PI) * 4) } })
         this.player.setPosition(x1, y1)
-        if (x1 === this.flag.x && y1 === this.flag.y) this.exitDoor?.play("exit_open")
+        if (x1 === this.flag.x && y1 === this.flag.y) await this.reachGoal()
         if (a.energy !== Infinity && a.energy !== null) this.energy = a.energy
         this.setLights(a.time); this.setHud()
       } else if (a.t === "wait") {
