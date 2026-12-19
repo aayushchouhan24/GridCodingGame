@@ -51,6 +51,8 @@ function renderInfo(run) {
     ${hasData ? `<div class="data"><b>data</b> <code>${esc(preview(shown))}</code></div>` : ""}
     ${hidden ? `<div class="data"><b>hidden list</b> ${hidden.length} items, read with <code>peek(i)</code></div>` : ""}
     ${[level.maxLines && `max ${level.maxLines} lines`, level.maxOps && `max ${level.maxOps} peeks/swaps`, level.maxSwaps && `max ${level.maxSwaps} swaps`, run.maxSteps && `max ${run.maxSteps} steps`].filter(Boolean).map(t => `<span class="limit">${t}</span>`).join(" ")}
+    <div class="reveal" data-for="hint" hidden><b>Hint</b>${rich(level.hint || "Read the goal again, step by step.")}</div>
+    <div class="reveal" data-for="api" hidden><b>Commands</b>${API_HELP.split("\n").map(l => { const [k, v] = l.split(": "); return `<p><span class="k">${k}</span> ${v.split(/ (?![^(]*\))/).map(c => `<code>${esc(c)}</code>`).join(" ")}</p>` }).join("")}</div>
     <details class="lesson" ${level.number === 1 ? "open" : ""}><summary>Lesson: ${esc(world.concept)}</summary>${rich(world.intro)}</details>
     <div class="buttons" data-sticky>
       <button data-act="hint">Hint</button>
@@ -66,7 +68,7 @@ Looking: isBlocked(dir) look(dir) here() atFlag() position() map()
 Doing: open() press() switchOn() submit(value)
 State: coins() energy() inventory() data
 Hidden list: size() peek(i) swap(i, j)
-Output: print(...) or console.log(...)`
+Output: print(...) console.log(...)`
 
 let changing = false
 /** Plays the level card, and loads the level while the card covers the board. */
@@ -88,9 +90,15 @@ function loadLevel(index, keepSeed) {
   const run = drawLevel()
   renderInfo(run)
   clearConsole()
-  log(`World ${level.worldNumber}, level ${level.number}: ${level.name}`, "#ffd23f")
-  log(level.goal.replace(/`/g, ""))
+  showTab("info")
   updateProgress()
+}
+
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.tab === name))
+  info.hidden = name !== "info"
+  document.querySelector(".logs").hidden = name !== "logs"
+  if (name === "logs") { document.querySelector(".tab .dot").hidden = true; consoleBox.resize(true) }
 }
 
 function updateProgress() { document.querySelector(".progress").textContent = `${done.size} / ${levels.length} done` }
@@ -114,6 +122,7 @@ function run() {
   store.set(`gcg-code-${level.id}`, code)
   clearConsole()
   drawLevel()
+  showTab("logs")
   setRunning(true)
   worker = new Worker(new URL("../engine/worker.js", import.meta.url), { type: "module" })
   timer = setTimeout(() => { stopRun(); log("Your code ran for 3 seconds without finishing. Is there a loop that never ends?", "#ff6b6b") }, 3000)
@@ -157,12 +166,16 @@ export function initializeApp() {
     const b = e.target.closest("[data-index]")
     if (b) { stopRun(); modal.classList.remove("open"); goTo(+b.dataset.index) }
   })
+  document.querySelector(".tabs").addEventListener("click", e => { const t = e.target.closest(".tab"); if (t) showTab(t.dataset.tab) })
   info.addEventListener("click", e => {
     const act = e.target.closest("[data-act]")?.dataset.act
-    if (act === "hint") log(`Hint: ${level.hint || "Read the goal again, step by step."}`, "#ffd23f")
+    if (act === "hint" || act === "api") {
+      const box = info.querySelector(`.reveal[data-for="${act}"]`)
+      box.hidden = !box.hidden
+      if (!box.hidden) box.scrollIntoView({ block: "nearest", behavior: "smooth" })
+    }
     if (act === "map") { stopRun(); seed = Math.floor(Math.random() * 1e9); renderInfo(drawLevel()); log("New random map.", "#ffd23f") }
     if (act === "reset") { editor.setValue(level.starter || `// ${level.goal}\n`, 1) }
-    if (act === "api") API_HELP.split("\n").forEach(l => log(l, "#8ab4f8"))
     if (act === "next") { stopRun(); goTo(level.index + 1) }
   })
   const fromUrl = levels.find(l => l.id === new URLSearchParams(location.search).get("level"))

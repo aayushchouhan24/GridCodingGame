@@ -342,3 +342,22 @@ main .column .infoBlock .info { padding-bottom: 0; }
   main { height: auto; }
   main .column .canvasContainer { width: 100%; }
 }
+
+/* Info / Logs tabs share the panel under the board */
+main .column .infoBlock { background: var(--primaryColor); border-radius: 15px; overflow: hidden; }
+main .column .infoBlock .tabs { display: flex; gap: 4px; padding: 8px 10px 0; border-bottom: 1px solid var(--secondaryColor); flex-shrink: 0; }
+.tabs .tab {
+  font: inherit; font-size: 15px; color: var(--accentColor); background: none; border: none; cursor: pointer;
+  padding: 7px 16px; border-radius: 8px 8px 0 0; opacity: 0.6;
+}
+.tabs .tab.on { background: var(--darkColor); opacity: 1; }
+.tabs .tab .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ffd23f; margin-left: 4px; }
+main .column .infoBlock .info { border-radius: 0; flex: 1; min-height: 0; }
+main .column .infoBlock .info[hidden], main .column .infoBlock .logs[hidden] { display: none; }
+main .column .infoBlock .logs { flex: 1; min-height: 0; background: var(--darkColor); padding: 6px 4px; }
+main .column .infoBlock .logs #console { height: 100%; }
+.info .reveal { background: var(--darkColor); border-left: 3px solid #ffd23f; border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.info .reveal[data-for="api"] { border-left-color: #8ab4f8; }
+.info .reveal .k { display: inline-block; min-width: 92px; opacity: 0.7; }
+main .column:first-child .codeBlock { min-height: 0; }
+.tabs .tab .dot[hidden] { display: none; }

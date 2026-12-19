@@ -8,6 +8,7 @@ const px = v => v * cell + half
 
 // Tile frames in /tiles/map.png (16px tiles, 19 per row)
 const GRASS = 20, WATER = 26, ROCKS = [252, 253], COIN = 146
+const WATER_RIPPLES = [101, 102, 103], GRASS_TUFTS = [95, 96, 97], DECOR = [194, 195, 196, 194, 195, 213, 214, 215, 216]
 
 class Play extends Phaser.Scene {
   constructor() { super("play") }
@@ -57,8 +58,8 @@ class Play extends Phaser.Scene {
     this.objects = {}
     this.lights = []
     const add = (o, x, y) => { this.layer.add(o); if (x !== undefined) this.objects[`${x},${y}`] = o; return o }
+    this.drawTerrain(snap.grid, add)
     snap.grid.forEach((row, y) => row.forEach((c, x) => {
-      add(this.add.image(px(x), px(y), "tiles", c === "#" ? WATER : GRASS))
       if (c === "R") add(this.add.image(px(x), px(y), "tiles", ROCKS[(x + y) % 2]), x, y)
       else if (c === "C" || (c >= "1" && c <= "9")) {
         const coin = this.add.container(px(x), px(y), [this.add.image(0, 0, "tiles", COIN)])
@@ -82,8 +83,38 @@ class Play extends Phaser.Scene {
     this.setHud()
     // Zoom the camera onto the map so small levels fill the canvas
     const cam = this.cameras.main
-    cam.setZoom(Math.min(3, 20 / (snap.w + 1.5), 20 / (snap.h + 1.5)))
+    cam.setZoom(Math.min(3, 20 / (snap.w + 1), 20 / (snap.h + 1)))
+    cam.roundPixels = true
     cam.centerOn((snap.ox + snap.w / 2) * cell, (snap.oy + snap.h / 2) * cell)
+  }
+
+  // Grass island with shore foam, a soft cliff on south edges, tile variants, small decor and grid lines
+  drawTerrain(grid, add) {
+    const land = (x, y) => (grid[y]?.[x] ?? "#") !== "#"
+    const hash = (x, y) => ((x * 73856093) ^ (y * 19349663)) >>> 0
+    const g = this.add.graphics()
+    grid.forEach((row, y) => row.forEach((c, x) => {
+      const h = hash(x, y) % 100
+      if (c === "#") {
+        add(this.add.image(px(x), px(y), "tiles", h < 5 ? WATER_RIPPLES[h % 3] : WATER))
+        return
+      }
+      add(this.add.image(px(x), px(y), "tiles", h < 8 && c === "." ? GRASS_TUFTS[h % 3] : GRASS))
+      if (c === "." && h >= 8 && h < 24) add(this.add.image(px(x), px(y), "tiles", DECOR[h % DECOR.length]).setAlpha(0.9))
+    }))
+    // Shore: foam where water meets land, a dirt cliff under land that has water below it
+    grid.forEach((row, y) => row.forEach((c, x) => {
+      if (c !== "#") return
+      const X = x * cell, Y = y * cell
+      if (land(x, y - 1)) { g.fillStyle(0x7a4f2a, 1).fillRect(X, Y, cell, 4); g.fillStyle(0x5a3a1e, 1).fillRect(X, Y + 3, cell, 1); g.fillStyle(0xd8f4ff, 0.8).fillRect(X, Y + 4, cell, 1) }
+      if (land(x, y + 1)) g.fillStyle(0xd8f4ff, 0.7).fillRect(X, Y + cell - 1, cell, 1)
+      if (land(x - 1, y)) g.fillStyle(0xd8f4ff, 0.7).fillRect(X, Y, 1, cell)
+      if (land(x + 1, y)) g.fillStyle(0xd8f4ff, 0.7).fillRect(X + cell - 1, Y, 1, cell)
+    }))
+    // Grid lines on land, like the original board
+    g.lineStyle(1, 0x000000, 0.13)
+    grid.forEach((row, y) => row.forEach((c, x) => { if (c !== "#") g.strokeRect(x * cell + 0.5, y * cell + 0.5, cell - 1, cell - 1) }))
+    add(g)
   }
 
   setLights(t) { for (const l of this.lights) l.img.setTexture(lightGreen(l.x, t) ? "light_green" : "light_red") }
