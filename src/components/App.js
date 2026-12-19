@@ -1,0 +1,158 @@
+// The page around the game: level picker, lesson panel, running code in the worker, saved progress.
+import { worlds, levels } from "../levels/index.js"
+import { setup } from "../engine/world.js"
+import { editor, consoleBox, log, resetConsoleLine, showToast } from "./Editor.js"
+import { game, scene } from "./Game.js"
+
+const runButton = document.querySelector(".runButton")
+const info = document.querySelector(".infoBlock .info")
+const store = {
+  get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+}
+const done = new Set(store.get("gcg-done", []))
+let level, seed, worker, timer, running = false
+
+const isRandom = l => typeof l.map === "function" || typeof l.data === "function"
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]))
+// Lesson text: ``` blocks, `code`, "- " bullets, line breaks
+const rich = text => esc(text).split("```").map((part, i) => i % 2
+  ? `<pre>${part.replace(/^\n|\n$/g, "")}</pre>`
+  : part.replace(/`([^`]+)`/g, "<code>$1</code>").split("\n").filter(l => l.trim()).map(l => l.startsWith("- ") ? `<li>${l.slice(2)}</li>` : `<p>${l}</p>`).join("")
+).join("")
+const preview = v => { const s = JSON.stringify(v); return s.length > 400 ? s.slice(0, 400) + " …" : s }
+
+function clearConsole() { consoleBox.setValue(""); resetConsoleLine() }
+
+function drawLevel() {
+  const run = setup(level, seed)
+  scene().stop()
+  scene().show({ grid: run.grid, start: run.start, flag: run.flag, switches: switchesOf(run), gateOpen: false, energy: run.data.energy ?? level.energy ?? Infinity })
+  return run
+}
+function switchesOf(run) {
+  const out = {}; let i = 0
+  run.grid.forEach((row, y) => row.forEach((c, x) => { if (c === "S") out[`${x},${y}`] = !!run.data.switches?.[i++] }))
+  return out
+}
+
+function renderInfo(run) {
+  const { world } = level
+  const { hidden, ...shown } = run.data
+  const hasData = Object.keys(shown).length > 0
+  info.innerHTML = `
+    <div class="lvlHead">
+      <div><small>World ${level.worldNumber} · ${esc(world.name)} · ${esc(world.difficulty || "")}</small>
+      <h2>${level.number === 5 ? '<span class="boss">BOSS</span> ' : ""}${level.number}. ${esc(level.name)}</h2></div>
+      <div class="dots">${world.levels.map(l => `<span class="${done.has(l.id) ? "ok" : ""} ${l === level ? "cur" : ""}"></span>`).join("")}</div>
+    </div>
+    <p class="goal">${rich(level.goal)}</p>
+    ${level.learn ? `<div class="learn">${rich(level.learn)}</div>` : ""}
+    ${hasData ? `<div class="data"><b>data</b> <code>${esc(preview(shown))}</code></div>` : ""}
+    ${hidden ? `<div class="data"><b>hidden list</b> ${hidden.length} items, read with <code>peek(i)</code></div>` : ""}
+    ${[level.maxLines && `max ${level.maxLines} lines`, level.maxOps && `max ${level.maxOps} peeks/swaps`, level.maxSwaps && `max ${level.maxSwaps} swaps`, run.maxSteps && `max ${run.maxSteps} steps`].filter(Boolean).map(t => `<span class="limit">${t}</span>`).join(" ")}
+    <details class="lesson" ${level.number === 1 ? "open" : ""}><summary>Lesson: ${esc(world.concept)}</summary>${rich(world.intro)}</details>
+    <div class="buttons">
+      <button data-act="hint">Hint</button>
+      ${isRandom(level) ? '<button data-act="map">New map</button>' : ""}
+      <button data-act="reset">Reset code</button>
+      <button data-act="api">Commands</button>
+      <button data-act="next" class="${done.has(level.id) ? "primary" : ""}" ${level.index === levels.length - 1 ? "disabled" : ""}>Next level</button>
+    </div>`
+}
+
+const API_HELP = `Moving: right(n) left(n) up(n) down(n) move(dir, n) wait()
+Looking: isBlocked(dir) look(dir) here() atFlag() position() map()
+Doing: open() press() switchOn() submit(value)
+State: coins() energy() inventory() data
+Hidden list: size() peek(i) swap(i, j)
+Output: print(...) or console.log(...)`
+
+function loadLevel(index, keepSeed) {
+  level = levels[Math.max(0, Math.min(levels.length - 1, index))]
+  if (!keepSeed) seed = Math.floor(Math.random() * 1e9)
+  store.set("gcg-level", level.index)
+  history.replaceState(null, "", `?level=${level.id}`)
+  editor.setValue(store.get(`gcg-code-${level.id}`, null) ?? level.starter ?? `// ${level.goal}\n`, 1)
+  const run = drawLevel()
+  renderInfo(run)
+  clearConsole()
+  log(`World ${level.worldNumber}, level ${level.number}: ${level.name}`, "#ffd23f")
+  log(level.goal.replace(/`/g, ""))
+  updateProgress()
+}
+
+function updateProgress() { document.querySelector(".progress").textContent = `${done.size} / ${levels.length} done` }
+
+function setRunning(on) {
+  running = on
+  runButton.querySelector("span").textContent = on ? "Stop" : "Run Code"
+}
+
+function stopRun() {
+  clearTimeout(timer)
+  worker?.terminate(); worker = null
+  scene().stop()
+  setRunning(false)
+}
+
+function run() {
+  if (running) { stopRun(); log("Stopped.", "#ff6b6b"); return }
+  const code = editor.getValue()
+  store.set(`gcg-code-${level.id}`, code)
+  clearConsole()
+  drawLevel()
+  setRunning(true)
+  worker = new Worker(new URL("../engine/worker.js", import.meta.url), { type: "module" })
+  timer = setTimeout(() => { stopRun(); log("Your code ran for 3 seconds without finishing. Is there a loop that never ends?", "#ff6b6b") }, 3000)
+  const current = level
+  worker.onmessage = async ({ data: r }) => {
+    clearTimeout(timer); worker.terminate(); worker = null
+    if (r.actions.length) await scene().replay(r.actions, (text, color) => log(text, color))
+    if (!running || level !== current) return
+    setRunning(false)
+    if (r.won) {
+      log(`✓ ${r.message} (${r.stats.steps} steps, ${r.stats.lines} lines)`, "#4fd97a")
+      const first = !done.has(level.id)
+      done.add(level.id); store.set("gcg-done", [...done])
+      showToast(first ? `Level ${level.id} complete!` : "Solved again!", 2000)
+      renderInfo(setup(level, seed)); updateProgress()
+    } else log(`✗ ${r.message}`, "#ff6b6b")
+  }
+  worker.onerror = e => { stopRun(); log(`✗ ${e.message || "Could not run the code."}`, "#ff6b6b") }
+  worker.postMessage({ id: level.id, code, seed })
+}
+
+function openPicker() {
+  const modal = document.querySelector(".picker")
+  modal.querySelector(".worlds").innerHTML = worlds.map((w, wi) => `
+    <div class="world"><div class="wname"><b>${wi + 1}. ${esc(w.name)}</b><small>${esc(w.concept)}</small></div>
+    <div class="wlevels">${w.levels.map(l => `<button data-index="${l.index}" class="${done.has(l.id) ? "ok" : ""} ${l === level ? "cur" : ""}" title="${esc(l.name)}">${l.number === 5 ? "★" : l.number}</button>`).join("")}</div></div>`).join("")
+  modal.classList.add("open")
+}
+
+export function initializeApp() {
+  runButton.classList.remove("active")
+  runButton.addEventListener("click", run)
+  editor.commands.addCommand({ name: "run", bindKey: { win: "Ctrl-Enter", mac: "Cmd-Enter" }, exec: run })
+  editor.on("change", () => { if (level) store.set(`gcg-code-${level.id}`, editor.getValue()) })
+  document.querySelector(".openLevels").addEventListener("click", openPicker)
+  const modal = document.querySelector(".picker")
+  modal.addEventListener("click", e => {
+    if (e.target === modal || e.target.closest(".close")) modal.classList.remove("open")
+    const b = e.target.closest("[data-index]")
+    if (b) { stopRun(); loadLevel(+b.dataset.index); modal.classList.remove("open") }
+  })
+  info.addEventListener("click", e => {
+    const act = e.target.closest("[data-act]")?.dataset.act
+    if (act === "hint") log(`Hint: ${level.hint || "Read the goal again, step by step."}`, "#ffd23f")
+    if (act === "map") { stopRun(); seed = Math.floor(Math.random() * 1e9); renderInfo(drawLevel()); log("New random map.", "#ffd23f") }
+    if (act === "reset") { editor.setValue(level.starter ?? `// ${level.goal}\n`, 1) }
+    if (act === "api") API_HELP.split("\n").forEach(l => log(l, "#8ab4f8"))
+    if (act === "next") { stopRun(); loadLevel(level.index + 1) }
+  })
+  const fromUrl = levels.find(l => l.id === new URLSearchParams(location.search).get("level"))
+  const start = () => loadLevel(fromUrl ? fromUrl.index : store.get("gcg-level", 0))
+  if (scene()?.layer) start()
+  else game.events.once("play-ready", start)
+}

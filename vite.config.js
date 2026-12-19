@@ -7,6 +7,7 @@ export default defineConfig({
         outDir: 'dist',
         assetsDir: 'assets',
     },
+    worker: { format: 'es' },
     optimizeDeps: {
         include: []
     }

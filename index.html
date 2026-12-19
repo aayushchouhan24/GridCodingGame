@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Grid Coding Puzzle Game</title>
+  <meta name="description" content="Learn real JavaScript by guiding a hero across 100 grid puzzles: variables, loops, functions, recursion, sorting, graphs, dynamic programming.">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -51,11 +52,8 @@
       <span>Grid Coding Puzzle Game</span>
     </div>
     <div class="options">
-      <a href="/"> Leaderboard</a>
-      <a href="/"> Quizzes</a>
-      <div class="profile">
-
-      </div>
+      <span class="progress"></span>
+      <a href="#" class="openLevels" onclick="return false">Levels</a>
     </div>
   </nav>
   <main>
@@ -104,6 +102,14 @@
       </div>
       <div class="infoBlock">
         <div class="info"></div>
+      </div>
+    </div>
+
+    <div class="picker">
+      <div class="pickerBox">
+        <div class="pickerHead"><b>Choose a level</b><span class="close">✕</span></div>
+        <p>20 worlds, 5 levels each. Level ★ is the boss: it mixes the new idea with the ones before it.</p>
+        <div class="worlds"></div>
       </div>
     </div>
 

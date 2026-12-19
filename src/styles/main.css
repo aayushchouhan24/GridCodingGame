@@ -258,3 +258,62 @@ main .right {
   }
 
 }
+/* Level info panel */
+main .column .infoBlock .info {
+  padding: 18px 22px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  font-size: 15px;
+  line-height: 1.5;
+  user-select: text;
+}
+.info .lvlHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.info .lvlHead small { opacity: 0.7; }
+.info h2 { margin: 2px 0 8px; font-family: "Pixelify Sans", sans-serif; font-weight: 500; font-size: 26px; }
+.info .boss { background: #d94f4f; color: #fff; font-size: 14px; padding: 2px 8px; border-radius: 4px; vertical-align: middle; }
+.info .dots { display: flex; gap: 5px; padding-top: 6px; }
+.info .dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--secondaryColor); }
+.info .dots span.ok { background: #4fd97a; }
+.info .dots span.cur { outline: 2px solid var(--accentColor); outline-offset: 1px; }
+.info p { margin: 6px 0; }
+.info .goal { font-size: 17px; }
+.info .learn, .info .data { background: var(--darkColor); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.info .data code { word-break: break-all; }
+.info code { background: #0e0e10; padding: 1px 5px; border-radius: 4px; font-family: Consolas, monospace; font-size: 13px; color: #ffd23f; }
+.info pre { background: #0e0e10; padding: 10px 12px; border-radius: 8px; font-family: Consolas, monospace; font-size: 13px; overflow-x: auto; color: #d7d7e0; }
+.info li { margin-left: 18px; }
+.info .limit { display: inline-block; font-size: 12px; border: 1px solid var(--secondaryColor); border-radius: 20px; padding: 1px 10px; margin: 2px 0; }
+.info details.lesson { margin: 10px 0; border-top: 1px solid var(--secondaryColor); padding-top: 8px; }
+.info details.lesson summary { cursor: pointer; font-weight: bold; }
+.info .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.info button, .picker button {
+  font: inherit; color: var(--accentColor); background: var(--secondaryColor);
+  border: 1.5px solid var(--accentColor); border-radius: 6px; padding: 5px 14px; cursor: pointer;
+}
+.info button:hover, .picker button:hover { filter: brightness(1.25); }
+.info button:disabled { opacity: 0.4; pointer-events: none; }
+.info button.primary { background: #2f7d4f; border-color: #4fd97a; }
+
+nav .options .progress { font-size: 18px; opacity: 0.7; }
+main .column .codeBlock .topBar .runButton { cursor: pointer; }
+
+/* Level picker */
+.picker { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; z-index: 50; }
+.picker.open { display: flex; }
+.pickerBox { background: var(--primaryColor); border-radius: 15px; padding: 20px 24px; width: min(900px, 92vw); max-height: 86vh; overflow-y: auto; box-sizing: border-box; }
+.pickerHead { display: flex; justify-content: space-between; font-family: "Pixelify Sans", sans-serif; font-size: 26px; }
+.pickerHead .close { cursor: pointer; }
+.picker .worlds { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.picker .world { background: var(--darkColor); border-radius: 10px; padding: 10px 12px; }
+.picker .wname { display: flex; flex-direction: column; margin-bottom: 8px; }
+.picker .wname small { opacity: 0.6; }
+.picker .wlevels { display: flex; gap: 6px; }
+.picker .wlevels button { width: 38px; padding: 5px 0; }
+.picker .wlevels button.ok { background: #2f7d4f; border-color: #4fd97a; }
+.picker .wlevels button.cur { outline: 2px solid #ffd23f; }
+
+@media only screen and (max-width : 720px) {
+  nav .options { display: flex; gap: 14px; }
+  nav .logo span { font-size: 18px; }
+  main .column .infoBlock { display: flex; }
+}
