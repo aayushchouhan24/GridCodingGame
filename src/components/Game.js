@@ -29,8 +29,8 @@ class Play extends Phaser.Scene {
     this.load.spritesheet("torch", "/dungeon/torch.png", { frameWidth: 32, frameHeight: 48 })
     this.load.spritesheet("brazier", "/dungeon/brazier2.png", { frameWidth: 48, frameHeight: 48 })
     sheet("coin", "coin"); sheet("flag", "flag"); sheet("flask", "flask")
-    this.load.spritesheet("door", "/dungeon/door.png", { frameWidth: 32, frameHeight: 48 })
-    this.load.spritesheet("gate", "/dungeon/gate.png", { frameWidth: 32, frameHeight: 48 })
+    this.load.spritesheet("door", "/dungeon/door.png", { frameWidth: 32, frameHeight: 32 })
+    this.load.spritesheet("gate", "/dungeon/gate.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("door_side", "/dungeon/door_side.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("gate_side", "/dungeon/gate_side.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("loader", "/images/loader.png", { frameWidth: 340, frameHeight: 340 })
@@ -68,7 +68,7 @@ class Play extends Phaser.Scene {
     this.objects = {}
     this.lights = []
     const add = (o, x, y) => { this.layer.add(o); if (x !== undefined) this.objects[`${x},${y}`] = o; return o }
-    this.drawTerrain(snap.grid, add)
+    this.drawTerrain(snap, add)
     snap.grid.forEach((row, y) => row.forEach((c, x) => {
       const X = px(x), Y = px(y)
       if (c === "R") add(this.add.container(X, Y, [this.add.image(-5, 2, "objects", ROCKS[hash(x, y) % 2]), this.add.image(6, 6, "objects", ROCKS[(hash(x, y) + 1) % 2])]), x, y)
@@ -81,8 +81,7 @@ class Play extends Phaser.Scene {
       else if (c === "D" || c === "G") {
         // You pass a front door going up/down; in a left-right corridor it is seen from the side
         const side = sideways(snap.grid, x, y), key = (c === "D" ? "door" : "gate") + (side ? "_side" : "")
-        // The front door is 3 tiles tall: its top row is the wall above the doorway
-        add(this.add.sprite(X, side ? Y : Y - 8, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key), x, y)
+        add(this.add.sprite(X, Y, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key), x, y)
       }
       else if (c === "S") add(this.add.image(X, Y, "doors", snap.switches[`${x},${y}`] ? LEVER_ON : LEVER_OFF), x, y)
       else if (c === "T") add(this.add.container(X, Y, [["tl", -8, -8], ["tr", 8, -8], ["bl", -8, 8], ["br", 8, 8]].map(([k, dx, dy]) => this.add.sprite(dx, dy, "traps", TRAP[k]).play(`spikes_${k}`))), x, y)
@@ -111,24 +110,23 @@ class Play extends Phaser.Scene {
     cam.centerOn((snap.ox + snap.w / 2) * CELL, (snap.oy + snap.h / 2) * CELL)
   }
 
-  // Each cell is 2x2 tiles, like the tileset's demo map:
-  // - floor: light stone with a few brick marks
-  // - wall with floor below: brick face; with more wall above it the face grows to 3 tiles (ledge row in the cell above)
-  // - one-cell-wide wall between two corridors: a thin stone pillar standing on the floor
-  // - other walls: dark wall top with the stone rim on sides that touch floor
-  drawTerrain(grid, add) {
+  // Each cell is 2x2 tiles, laid out like the tileset's demo map:
+  // - outside the map: the dark void, with a tall brick face where it borders floor and a stone rim on its sides
+  // - walls inside the map stand on the floor: a stone pillar in a one-wide vertical run, else a brick block
+  // - floor: light stone, with the tileset's border where it meets the void
+  drawTerrain(snap, add) {
+    const { grid, ox, oy, w, h: mh } = snap
     const open = (x, y) => (grid[y]?.[x] ?? "#") !== "#"
-    const pillar = (x, y) => !open(x, y) && open(x - 1, y) && open(x + 1, y)
-    const isFace = (x, y) => !open(x, y) && !pillar(x, y) && (open(x, y + 1) || pillar(x, y + 1) || frontDoor(grid, x - 1, y) || frontDoor(grid, x + 1, y))
-    const faceLike = (x, y) => isFace(x, y) || frontDoor(grid, x, y)
+    const inside = (x, y) => x >= ox && x < ox + w && y >= oy && y < oy + mh
+    const isVoid = (x, y) => !open(x, y) && !inside(x, y)
+    const pillar = (x, y) => !open(x, y) && inside(x, y) && open(x - 1, y) && open(x + 1, y) && (!open(x, y - 1) || !open(x, y + 1))
+    const voidFace = (x, y) => isVoid(x, y) && open(x, y + 1)
     const tile = (tx, ty, frame) => add(this.add.image(tx * 16 + 8, ty * 16 + 8, "walls", frame))
     const ends = (l, r, row) => [l ? row[1] : row[0], r ? row[1] : row[2]]
     const g = this.add.graphics()
     const deco = []
-    // Floor gets the tileset's light stone border on sides that touch a wall top (not under a wall face, not at pillars)
-    const edge = (x, y) => !open(x, y) && !pillar(x, y)
     const floor = (x, y) => {
-      const l = edge(x - 1, y), r = edge(x + 1, y), d = edge(x, y + 1) && !isFace(x, y + 1)
+      const l = isVoid(x - 1, y), r = isVoid(x + 1, y), d = isVoid(x, y + 1)
       tile(x * 2, y * 2, l ? 137 : FLOOR)
       tile(x * 2 + 1, y * 2, r ? 139 : FLOOR)
       tile(x * 2, y * 2 + 1, d ? (l ? 154 : 155) : l ? 137 : FLOOR)
@@ -137,43 +135,47 @@ class Play extends Phaser.Scene {
     grid.forEach((row, y) => row.forEach((c, x) => {
       const h = hash(x, y) % 100, tx = x * 2, ty = y * 2
       if (c !== "#") { floor(x, y); return }
-      if (pillar(x, y)) {
+      if (inside(x, y)) {
         floor(x, y)
-        const up = !open(x, y - 1), down = !open(x, y + 1)
-        add(this.add.image(px(x), ty * 16 + 8, "walls", up ? 291 : 274))
-        add(this.add.image(px(x), ty * 16 + 24, "walls", down ? 291 : 376))
-        if (!down) add(this.add.image(px(x), ty * 16 + 40, "walls", 393))
+        if (pillar(x, y)) {
+          const up = !open(x, y - 1), down = !open(x, y + 1)
+          add(this.add.image(px(x), ty * 16 + 8, "walls", up ? 291 : 274))
+          add(this.add.image(px(x), ty * 16 + 24, "walls", down ? 291 : 376))
+          if (!down) add(this.add.image(px(x), ty * 16 + 40, "walls", 393))
+          return
+        }
+        // Free-standing brick block; rounded caps where it ends on floor
+        const L = !open(x - 1, y) && !pillar(x - 1, y), R = !open(x + 1, y) && !pillar(x + 1, y)
+        const [t1, t2] = ends(L, R, [306, 307, 310]), [b1, b2] = ends(L, R, [340, 341, 344])
+        tile(tx, ty, t1); tile(tx + 1, ty, t2); tile(tx, ty + 1, b1); tile(tx + 1, ty + 1, b2)
+        if (L && R && open(x, y + 1) && h < 12) deco.push(["torch", px(x), px(y) - 2])
+        else if (L && R && open(x, y + 1) && h < 18) deco.push(["shield", px(x), px(y) + 2])
         return
       }
-      if (isFace(x, y)) {
-        const [a, b] = ends(faceLike(x - 1, y), faceLike(x + 1, y), [86, 87, 88])
+      if (voidFace(x, y)) {
+        const [a, b] = ends(voidFace(x - 1, y), voidFace(x + 1, y), [86, 87, 88])
         tile(tx, ty + 1, a); tile(tx + 1, ty + 1, b)
-        // Wall above: the ledge row sits in that cell and this cell shows the middle bricks; otherwise the ledge is here
-        const ledgeHere = open(x, y - 1) || pillar(x, y - 1)
-        const [c1, c2] = ends(faceLike(x - 1, y), faceLike(x + 1, y), ledgeHere ? [52, 53, 54] : [69, 70, 71])
+        const [c1, c2] = ends(voidFace(x - 1, y), voidFace(x + 1, y), [69, 70, 71])
         tile(tx, ty, c1); tile(tx + 1, ty, c2)
-        if (frontDoor(grid, x + 1, y)) deco.push(["torch", px(x) + 6, px(y) - 6])
-        else if (frontDoor(grid, x - 1, y)) deco.push(["torch", px(x) - 6, px(y) - 6])
-        else if (isFace(x - 1, y) && isFace(x + 1, y) && open(x, y + 1)) {
-          if (h < 10) deco.push(["torch", px(x), px(y) - 4])
-          else if (h < 15) deco.push(["shield", px(x), px(y) + 2])
-          else if (h < 21) deco.push(["niche", tx, ty])
+        if (voidFace(x - 1, y) && voidFace(x + 1, y)) {
+          if (h < 14) deco.push(["torch", px(x), px(y) - 4])
+          else if (h < 22) deco.push(["niche", tx, ty])
         }
         return
       }
-      // Dark wall top; its bottom row becomes the face's ledge when a face is right below
+      // Dark void; the row above a brick face is the face's ledge, sides touching floor get the stone rim
       const l = open(x - 1, y), r = open(x + 1, y), u = open(x, y - 1)
       tile(tx, ty, u ? (l ? 18 : 19) : l ? 35 : 36)
       tile(tx + 1, ty, u ? (r ? 20 : 19) : r ? 37 : 36)
-      if (isFace(x, y + 1)) {
-        const [a, b] = ends(faceLike(x - 1, y + 1) && !l, faceLike(x + 1, y + 1) && !r, [52, 53, 54])
+      if (voidFace(x, y + 1)) {
+        const [a, b] = ends(voidFace(x - 1, y + 1) && !l, voidFace(x + 1, y + 1) && !r, [52, 53, 54])
         tile(tx, ty + 1, a); tile(tx + 1, ty + 1, b)
       } else { tile(tx, ty + 1, l ? 35 : 36); tile(tx + 1, ty + 1, r ? 37 : 36) }
     }))
-    // Shadow on the floor under walls, and very faint cell lines so steps are easy to count
-    grid.forEach((row, y) => row.forEach((c, x) => { if (c !== "#" && !open(x, y - 1) && !pillar(x, y - 1)) g.fillStyle(0x000000, 0.25).fillRect(x * CELL, y * CELL, CELL, 4) }))
+    // Shadow on the floor under the void's wall face, and very faint cell lines so steps are easy to count
+    grid.forEach((row, y) => row.forEach((c, x) => { if (c !== "#" && voidFace(x, y - 1)) g.fillStyle(0x000000, 0.25).fillRect(x * CELL, y * CELL, CELL, 4) }))
     g.lineStyle(1, 0x000000, 0.05)
-    grid.forEach((row, y) => row.forEach((c, x) => { if (c !== "#") g.strokeRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1) }))
+    grid.forEach((row, y) => row.forEach((c, x) => { if (inside(x, y) && c !== "#") g.strokeRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1) }))
     add(g)
     for (const [kind, X, Y] of deco) {
       if (kind === "torch") add(this.add.sprite(X, Y, "torch").play({ key: "torch", startFrame: (X + Y) % 6 }))
