@@ -10,7 +10,9 @@ const px = v => v * CELL + half
 // Dungeon art: craftpix.net "Free 2D Top Down Pixel Dungeon" (walls, doors, traps, fire, objects)
 // plus the "2D Pixel Dungeon" pack (hero, coin, flag, flask). All 16px tiles.
 const FLOOR = 138
-const TRAP = { tl: 31, tr: 33, bl: 57, br: 59 } // corners of the trap tile set; +78 per animation step
+// Trap tiles: holes at the corners of the tileset's trap set, plus the row above where the raised spike tips show.
+// Each animation step is 6 sheet rows (+78) further down.
+const TRAP = { tl: 31, tr: 33, bl: 57, br: 59, tipl: 18, tipr: 20 }
 const ROCKS = [125, 127], KEY = 113, LEVER_OFF = 0, LEVER_ON = 120
 const HERO = 0 // knight; frame HERO + 14 is its second idle frame
 const hash = (x, y) => ((x * 73856093) ^ (y * 19349663)) >>> 0
@@ -84,7 +86,7 @@ class Play extends Phaser.Scene {
         add(this.add.sprite(X, Y, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key), x, y)
       }
       else if (c === "S") add(this.add.image(X, Y, "doors", snap.switches[`${x},${y}`] ? LEVER_ON : LEVER_OFF), x, y)
-      else if (c === "T") add(this.add.container(X, Y, [["tl", -8, -8], ["tr", 8, -8], ["bl", -8, 8], ["br", 8, 8]].map(([k, dx, dy]) => this.add.sprite(dx, dy, "traps", TRAP[k]).play(`spikes_${k}`))), x, y)
+      else if (c === "T") add(this.add.container(X, Y, [["tipl", -8, -20], ["tipr", 8, -20], ["tl", -8, -4], ["tr", 8, -4], ["bl", -8, 12], ["br", 8, 12]].map(([k, dx, dy]) => this.add.sprite(dx, dy, "traps", TRAP[k]).play(`spikes_${k}`))), x, y)
       else if (c === "E") add(this.add.sprite(X, Y, "flask").play("flask"), x, y)
       else if (c === "L") {
         // A fire grate: burning = red light (blocked), out = green light (go)
