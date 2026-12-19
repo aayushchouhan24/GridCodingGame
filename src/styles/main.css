@@ -361,3 +361,13 @@ main .column .infoBlock .logs #console { height: 100%; }
 .info .reveal .k { display: inline-block; min-width: 92px; opacity: 0.7; }
 main .column:first-child .codeBlock { min-height: 0; }
 .tabs .tab .dot[hidden] { display: none; }
+
+/* Left: code on top, Info/Logs under it. Right: the board, as big as fits. */
+main .column:first-child { flex: 1; }
+main .column:first-child .codeBlock { flex: 1 1 55%; height: auto; }
+main .column:first-child .infoBlock { flex: 1 1 45%; }
+main .right { flex: 1; justify-content: center; align-items: center; }
+main .right .canvasContainer { width: min(100%, calc(100vh - 81px - 30px)); }
+@media only screen and (max-width : 720px) {
+  main .right .canvasContainer { width: 100%; }
+}
