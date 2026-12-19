@@ -16,12 +16,15 @@ class Play extends Phaser.Scene {
     this.load.spritesheet("tiles", "/tiles/map.png", { frameWidth: 16, frameHeight: 16 })
     this.load.spritesheet("player", "/images/player.png", { frameWidth: 16, frameHeight: 16 })
     this.load.spritesheet("target", "/images/target.png", { frameWidth: 40, frameHeight: 60 })
+    this.load.spritesheet("loader", "/images/loader.png", { frameWidth: 340, frameHeight: 340 })
+    this.load.bitmapFont("myFont", "/fonts/myFont.png", "/fonts/myFont.fnt")
   }
 
   create() {
     this.makeTextures()
     const anims = [["idle_down", 0], ["idle_left", 4], ["idle_right", 8], ["idle_up", 12], ["run_down", 16], ["run_left", 20], ["run_right", 24], ["run_up", 28]]
     for (const [key, start] of anims) this.anims.create({ key, frames: this.anims.generateFrameNumbers("player", { start, end: start + 3 }), frameRate: key.startsWith("run") ? 10 : 6, repeat: -1 })
+    this.anims.create({ key: "loader", frames: this.anims.generateFrameNumbers("loader"), frameRate: 50 })
     this.anims.create({ key: "target", frames: this.anims.generateFrameNumbers("target"), frameRate: 8, repeat: -1 })
     this.layer = this.add.container()
     this.flag = this.add.sprite(0, 0, "target").setScale(0.4).setOrigin(0.5, 0.8).play("target").setDepth(2)
@@ -138,6 +141,41 @@ class Play extends Phaser.Scene {
   stop() { this.token = null; this.tweens.killAll() }
 }
 
+// The level card from the original game: loader wipe after a win, then "Level N" with a loading bar.
+// It runs as its own scene on top, so the play camera's zoom does not touch it.
+class Transition extends Phaser.Scene {
+  constructor() { super({ key: "transition", active: true }) }
+
+  /** Shows the card. onBlack runs while the screen is covered (load the next level then). */
+  async run({ win, title, sub, onBlack }) {
+    this.children.removeAll(true)
+    const wait = ms => new Promise(done => this.time.delayedCall(ms, done))
+    const tween = cfg => new Promise(done => this.tweens.add({ ...cfg, onComplete: done }))
+    const c = size / 2
+    if (win) {
+      const wipe = this.add.sprite(c, c, "loader").setDepth(2)
+      await new Promise(done => { wipe.once("animationcomplete", done); wipe.play("loader") })
+    }
+    const card = this.add.container(0, 0).setAlpha(win ? 1 : 0)
+    card.add(this.add.rectangle(c, c, size, size, 0x000000))
+    card.add(this.add.bitmapText(c, c - 6, "myFont", title, 40).setOrigin(0.5, 1))
+    if (sub) card.add(this.add.text(c, c + 4, sub, { fontFamily: "Pixelify Sans, monospace", fontSize: "14px", color: "#c7c7d1" }).setOrigin(0.5, 0).setResolution(3))
+    const barW = 220, bar = this.add.graphics()
+    card.add(bar)
+    this.children.bringToTop(card)
+    if (!win) await tween({ targets: card, alpha: 1, duration: 250 })
+    this.children.list.filter(o => o.type === "Sprite").forEach(o => o.destroy())
+    onBlack?.()
+    await tween({
+      targets: { p: 0 }, p: 1, duration: 1100,
+      onUpdate: t => bar.clear().fillStyle(0xffffff, 1).fillRect(c - barW / 2, c + 40, t.progress * barW, 8),
+    })
+    await wait(100)
+    await tween({ targets: card, alpha: 0, duration: 400 })
+    this.children.removeAll(true)
+  }
+}
+
 export const game = new Phaser.Game({
   type: Phaser.WEBGL,
   width: size,
@@ -145,8 +183,9 @@ export const game = new Phaser.Game({
   canvas,
   backgroundColor,
   pixelArt: true,
-  scene: [Play],
+  scene: [Play, Transition],
   scale: { mode: Phaser.Scale.NO_CENTER },
 })
 
 export const scene = () => game.scene.getScene("play")
+export const transition = opts => game.scene.getScene("transition").run(opts)

@@ -2,7 +2,7 @@
 import { worlds, levels } from "../levels/index.js"
 import { setup } from "../engine/world.js"
 import { editor, consoleBox, log, resetConsoleLine, showToast } from "./Editor.js"
-import { game, scene } from "./Game.js"
+import { game, scene, transition } from "./Game.js"
 
 const runButton = document.querySelector(".runButton")
 const info = document.querySelector(".infoBlock .info")
@@ -68,6 +68,17 @@ State: coins() energy() inventory() data
 Hidden list: size() peek(i) swap(i, j)
 Output: print(...) or console.log(...)`
 
+let changing = false
+/** Plays the level card, and loads the level while the card covers the board. */
+async function goTo(index, win) {
+  if (changing) return
+  changing = true
+  const next = levels[Math.max(0, Math.min(levels.length - 1, index))]
+  try {
+    await transition({ win, title: `Level ${next.worldNumber}-${next.number}`, sub: `${next.number === 5 ? "BOSS: " : ""}${next.name}`, onBlack: () => loadLevel(next.index) })
+  } finally { changing = false }
+}
+
 function loadLevel(index, keepSeed) {
   level = levels[Math.max(0, Math.min(levels.length - 1, index))]
   if (!keepSeed) seed = Math.floor(Math.random() * 1e9)
@@ -97,6 +108,7 @@ function stopRun() {
 }
 
 function run() {
+  if (changing) return
   if (running) { stopRun(); log("Stopped.", "#ff6b6b"); return }
   const code = editor.getValue()
   store.set(`gcg-code-${level.id}`, code)
@@ -117,8 +129,8 @@ function run() {
       done.add(level.id); store.set("gcg-done", [...done])
       renderInfo(setup(level, seed)); updateProgress()
       const last = level.index === levels.length - 1
-      showToast(last ? "You finished all 100 levels!" : `${first ? "Level complete" : "Solved again"}! Next level in 2 s…`, 2000)
-      if (!last) setTimeout(() => { if (level === current && !running) loadLevel(level.index + 1) }, 2000)
+      showToast(last ? "You finished all 100 levels!" : `${first ? "Level complete" : "Solved again"}!`, 1500)
+      if (!last) setTimeout(() => { if (level === current && !running) goTo(level.index + 1, true) }, 700)
     } else log(`✗ ${r.message}`, "#ff6b6b")
   }
   worker.onerror = e => { stopRun(); log(`✗ ${e.message || "Could not run the code."}`, "#ff6b6b") }
@@ -143,7 +155,7 @@ export function initializeApp() {
   modal.addEventListener("click", e => {
     if (e.target === modal || e.target.closest(".close")) modal.classList.remove("open")
     const b = e.target.closest("[data-index]")
-    if (b) { stopRun(); loadLevel(+b.dataset.index); modal.classList.remove("open") }
+    if (b) { stopRun(); modal.classList.remove("open"); goTo(+b.dataset.index) }
   })
   info.addEventListener("click", e => {
     const act = e.target.closest("[data-act]")?.dataset.act
@@ -151,10 +163,10 @@ export function initializeApp() {
     if (act === "map") { stopRun(); seed = Math.floor(Math.random() * 1e9); renderInfo(drawLevel()); log("New random map.", "#ffd23f") }
     if (act === "reset") { editor.setValue(level.starter || `// ${level.goal}\n`, 1) }
     if (act === "api") API_HELP.split("\n").forEach(l => log(l, "#8ab4f8"))
-    if (act === "next") { stopRun(); loadLevel(level.index + 1) }
+    if (act === "next") { stopRun(); goTo(level.index + 1) }
   })
   const fromUrl = levels.find(l => l.id === new URLSearchParams(location.search).get("level"))
-  const start = () => loadLevel(fromUrl ? fromUrl.index : store.get("gcg-level", 0))
+  const start = () => goTo(fromUrl ? fromUrl.index : store.get("gcg-level", 0))
   if (scene()?.layer) start()
   else game.events.once("play-ready", start)
 }
