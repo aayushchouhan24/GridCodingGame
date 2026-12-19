@@ -280,7 +280,7 @@ Plan with \`map()\`, keep state in variables and data structures, split the work
     levels: [
       {
         name: 'The Forgotten Maze', goal: 'A big maze with 5 coins hidden in it. Collect them all, then reach the flag.',
-        map: (d, r) => scatter(maze(r, 8, 7), r, 'C', 5, '.', ['0,0']),
+        map: (d, r) => scatter(maze(r, 7, 6), r, 'C', 5, '.', ['0,0']),
         check: s => s.coinsLeft === 0 || `${s.coinsLeft} coins are still in the maze.`,
         hint: 'BFS from where you stand to the nearest coin, walk it, repeat; then BFS to the flag.',
       },
@@ -345,7 +345,7 @@ Plan with \`map()\`, keep state in variables and data structures, split the work
         require: [/map\(\)/, 'Plan with map().'],
         map: (d, r) => {
           for (;;) {
-            let rows = maze(r, 8, 7)
+            let rows = maze(r, 7, 6)
             const route = shortest(rows, [0, 0], find(rows, 'F'))
             rows = put(rows, route.at(-2), 'D')
             const ends = r.shuffle(deadEnds(rows).filter(([x, y]) => !(x === 0 && y === 0) && rows[y][x] === '.'))

@@ -30,19 +30,21 @@ export function carve(moves, opts = {}) {
   return g.map(r => r.join(''))
 }
 
-/** A random perfect maze of cw x ch rooms; P top left, F bottom right. */
+/** A random perfect maze of cw x ch rooms with walls 2 tiles thick (so it draws as dungeon walls); P top left, F bottom right. */
 export function maze(rng, cw, ch) {
-  const w = cw * 2 - 1, h = ch * 2 - 1
+  const S = 3, w = (cw - 1) * S + 1, h = (ch - 1) * S + 1
   const g = Array.from({ length: h }, () => Array(w).fill('#'))
+  const seen = new Set(['0,0'])
   const stack = [[0, 0]]
   g[0][0] = '.'
   while (stack.length) {
     const [x, y] = stack.at(-1)
-    const next = [[2, 0], [-2, 0], [0, 2], [0, -2]].map(([dx, dy]) => [x + dx, y + dy, x + dx / 2, y + dy / 2])
-      .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < w && ny < h && g[ny][nx] === '#')
+    const next = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx, y + dy, dx, dy])
+      .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < cw && ny < ch && !seen.has(`${nx},${ny}`))
     if (!next.length) { stack.pop(); continue }
-    const [nx, ny, mx, my] = rng.pick(next)
-    g[my][mx] = g[ny][nx] = '.'
+    const [nx, ny, dx, dy] = rng.pick(next)
+    for (let i = 1; i <= S; i++) g[y * S + dy * i][x * S + dx * i] = '.'
+    seen.add(`${nx},${ny}`)
     stack.push([nx, ny])
   }
   g[0][0] = 'P'

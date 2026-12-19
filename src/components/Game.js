@@ -131,9 +131,12 @@ class Play extends Phaser.Scene {
     const { grid, ox, oy, w, h: mh } = snap
     const open = (x, y) => (grid[y]?.[x] ?? "#") !== "#"
     const inside = (x, y) => x >= ox && x < ox + w && y >= oy && y < oy + mh
-    const isVoid = (x, y) => !open(x, y) && !inside(x, y)
-    const pillar = (x, y) => !open(x, y) && inside(x, y) && open(x - 1, y) && open(x + 1, y) && (!open(x, y - 1) || !open(x, y + 1))
-    const voidFace = (x, y) => isVoid(x, y) && (open(x, y + 1) || inside(x, y + 1))
+    // Thick wall (part of a 2x2 wall square, or outside the map) draws as the dark mass with a brick face
+    const wall2 = (x, y) => !open(x, y) && !open(x + 1, y) && !open(x, y + 1) && !open(x + 1, y + 1)
+    const isVoid = (x, y) => !open(x, y) && (!inside(x, y) || wall2(x, y) || wall2(x - 1, y) || wall2(x, y - 1) || wall2(x - 1, y - 1))
+    const clear = (x, y) => !isVoid(x, y) // floor, or a thin wall standing on floor
+    const pillar = (x, y) => !open(x, y) && !isVoid(x, y) && open(x - 1, y) && open(x + 1, y) && (!open(x, y - 1) || !open(x, y + 1))
+    const voidFace = (x, y) => isVoid(x, y) && clear(x, y + 1)
     const tile = (tx, ty, frame) => add(this.add.image(tx * 16 + 8, ty * 16 + 8, "walls", frame))
     const ends = (l, r, row) => [l ? row[1] : row[0], r ? row[1] : row[2]]
     const g = this.add.graphics()
@@ -148,7 +151,7 @@ class Play extends Phaser.Scene {
     grid.forEach((row, y) => row.forEach((c, x) => {
       const h = hash(x, y) % 100, tx = x * 2, ty = y * 2
       if (c !== "#") { floor(x, y); return }
-      if (inside(x, y)) {
+      if (!isVoid(x, y)) {
         floor(x, y)
         if (open(x - 1, y) && open(x + 1, y) && open(x, y - 1) && open(x, y + 1)) {
           // A lone wall cell: furniture instead of a tiny block (it still blocks the way)
@@ -184,7 +187,7 @@ class Play extends Phaser.Scene {
         return
       }
       // Dark void; the row above a brick face is the face's ledge, sides touching floor get the stone rim
-      const l = open(x - 1, y), r = open(x + 1, y), u = open(x, y - 1)
+      const l = clear(x - 1, y), r = clear(x + 1, y), u = clear(x, y - 1)
       tile(tx, ty, u ? (l ? 18 : 19) : l ? 35 : 36)
       tile(tx + 1, ty, u ? (r ? 20 : 19) : r ? 37 : 36)
       if (voidFace(x, y + 1)) {
