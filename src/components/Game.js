@@ -26,7 +26,7 @@ class Play extends Phaser.Scene {
     this.layer = this.add.container()
     this.flag = this.add.sprite(0, 0, "target").setScale(0.4).setOrigin(0.5, 0.8).play("target").setDepth(2)
     this.player = this.add.sprite(0, 0, "player").play("idle_down").setDepth(3)
-    this.hud = this.add.text(4, 3, "", { fontFamily: "monospace", fontSize: "10px", color: "#fff", backgroundColor: "#0008" }).setDepth(5).setResolution(4)
+    this.hud = document.querySelector(".hud")
     this.game.events.emit("play-ready")
   }
 
@@ -77,10 +77,18 @@ class Play extends Phaser.Scene {
     this.dir = "down"
     this.energy = snap.energy
     this.setHud()
+    // Zoom the camera onto the map so small levels fill the canvas
+    const cam = this.cameras.main
+    cam.setZoom(Math.min(3, 20 / (snap.w + 1.5), 20 / (snap.h + 1.5)))
+    cam.centerOn((snap.ox + snap.w / 2) * cell, (snap.oy + snap.h / 2) * cell)
   }
 
   setLights(t) { for (const l of this.lights) l.img.setTexture(lightGreen(l.x, t) ? "light_green" : "light_red") }
-  setHud() { this.hud.setText(this.energy === null || this.energy === undefined || this.energy === Infinity ? "" : ` energy ${this.energy} `) }
+  setHud() {
+    const on = this.energy !== null && this.energy !== undefined && this.energy !== Infinity
+    this.hud.textContent = on ? `⚡ energy ${this.energy}` : ""
+    this.hud.hidden = !on
+  }
 
   /** Plays back the recorded actions. onLog gets each printed line in order. */
   async replay(actions, onLog) {

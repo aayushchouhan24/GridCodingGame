@@ -317,3 +317,28 @@ main .column .codeBlock .topBar .runButton { cursor: pointer; }
   nav .logo span { font-size: 18px; }
   main .column .infoBlock { display: flex; }
 }
+
+/* Fit the screen: no page scroll. Canvas is the biggest square that fits, the info panel scrolls inside. */
+html, body { overflow: hidden; }
+main { height: calc(100vh - 81px); box-sizing: border-box; }
+main .column { box-sizing: border-box; min-height: 0; min-width: 0; }
+main .column:first-child { flex: 1.15; }
+main .right { flex: 1; width: auto; }
+main .column .canvasContainer {
+  position: relative; align-self: center; aspect-ratio: 1 / 1;
+  width: min(100%, calc((100vh - 81px - 30px) * 0.58));
+}
+main .column .canvasContainer .hud {
+  position: absolute; top: 8px; left: 8px; background: #000a; color: #ffd23f;
+  font-family: Consolas, monospace; font-size: 13px; padding: 3px 9px; border-radius: 6px;
+}
+main .column .infoBlock { min-height: 0; }
+main .column .infoBlock .info { padding-bottom: 0; }
+.info .buttons { position: sticky; bottom: 0; background: var(--primaryColor); padding: 10px 0 14px; margin-top: 8px; }
+.info .goal { font-size: 18px; color: #fff; }
+
+@media only screen and (max-width : 720px) {
+  html, body { overflow: auto; }
+  main { height: auto; }
+  main .column .canvasContainer { width: 100%; }
+}

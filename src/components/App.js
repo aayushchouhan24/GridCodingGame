@@ -27,7 +27,7 @@ function clearConsole() { consoleBox.setValue(""); resetConsoleLine() }
 function drawLevel() {
   const run = setup(level, seed)
   scene().stop()
-  scene().show({ grid: run.grid, start: run.start, flag: run.flag, switches: switchesOf(run), gateOpen: false, energy: run.data.energy ?? level.energy ?? Infinity })
+  scene().show({ ...run, grid: run.grid, start: run.start, flag: run.flag, switches: switchesOf(run), gateOpen: false, energy: run.data.energy ?? level.energy ?? Infinity })
   return run
 }
 function switchesOf(run) {
@@ -52,7 +52,7 @@ function renderInfo(run) {
     ${hidden ? `<div class="data"><b>hidden list</b> ${hidden.length} items, read with <code>peek(i)</code></div>` : ""}
     ${[level.maxLines && `max ${level.maxLines} lines`, level.maxOps && `max ${level.maxOps} peeks/swaps`, level.maxSwaps && `max ${level.maxSwaps} swaps`, run.maxSteps && `max ${run.maxSteps} steps`].filter(Boolean).map(t => `<span class="limit">${t}</span>`).join(" ")}
     <details class="lesson" ${level.number === 1 ? "open" : ""}><summary>Lesson: ${esc(world.concept)}</summary>${rich(world.intro)}</details>
-    <div class="buttons">
+    <div class="buttons" data-sticky>
       <button data-act="hint">Hint</button>
       ${isRandom(level) ? '<button data-act="map">New map</button>' : ""}
       <button data-act="reset">Reset code</button>
@@ -73,7 +73,7 @@ function loadLevel(index, keepSeed) {
   if (!keepSeed) seed = Math.floor(Math.random() * 1e9)
   store.set("gcg-level", level.index)
   history.replaceState(null, "", `?level=${level.id}`)
-  editor.setValue(store.get(`gcg-code-${level.id}`, null) ?? level.starter ?? `// ${level.goal}\n`, 1)
+  editor.setValue(store.get(`gcg-code-${level.id}`, null) ?? level.starter || `// ${level.goal}\n`, 1)
   const run = drawLevel()
   renderInfo(run)
   clearConsole()
@@ -115,8 +115,10 @@ function run() {
       log(`✓ ${r.message} (${r.stats.steps} steps, ${r.stats.lines} lines)`, "#4fd97a")
       const first = !done.has(level.id)
       done.add(level.id); store.set("gcg-done", [...done])
-      showToast(first ? `Level ${level.id} complete!` : "Solved again!", 2000)
       renderInfo(setup(level, seed)); updateProgress()
+      const last = level.index === levels.length - 1
+      showToast(last ? "You finished all 100 levels!" : `${first ? "Level complete" : "Solved again"}! Next level in 2 s…`, 2000)
+      if (!last) setTimeout(() => { if (level === current && !running) loadLevel(level.index + 1) }, 2000)
     } else log(`✗ ${r.message}`, "#ff6b6b")
   }
   worker.onerror = e => { stopRun(); log(`✗ ${e.message || "Could not run the code."}`, "#ff6b6b") }
@@ -147,7 +149,7 @@ export function initializeApp() {
     const act = e.target.closest("[data-act]")?.dataset.act
     if (act === "hint") log(`Hint: ${level.hint || "Read the goal again, step by step."}`, "#ffd23f")
     if (act === "map") { stopRun(); seed = Math.floor(Math.random() * 1e9); renderInfo(drawLevel()); log("New random map.", "#ffd23f") }
-    if (act === "reset") { editor.setValue(level.starter ?? `// ${level.goal}\n`, 1) }
+    if (act === "reset") { editor.setValue(level.starter || `// ${level.goal}\n`, 1) }
     if (act === "api") API_HELP.split("\n").forEach(l => log(l, "#8ab4f8"))
     if (act === "next") { stopRun(); loadLevel(level.index + 1) }
   })
