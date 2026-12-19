@@ -1,4 +1,4 @@
-// Reference solutions, one per level id. Used only by scripts/test-levels.mjs (not shipped to players).
+// Reference solutions, one per level id. Used by scripts/test-levels.mjs and by the Solution button (loaded on demand).
 const BFS = `
 function route(m, from, to, blocked) {
   const D = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] }

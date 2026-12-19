@@ -51,3 +51,8 @@ npm install
 npm run dev
 node scripts/test-levels.mjs   # plays every level with a reference solution on 8 random versions
 ```
+
+## Art credits
+
+- Dungeon tiles, doors, traps, torches and objects: [Free 2D Top Down Pixel Dungeon Asset Pack](https://craftpix.net/freebies/) by CraftPix.net ([license](https://craftpix.net/file-licenses/)).
+- Hero, coin, flag and flask: 2D Pixel Dungeon Asset Pack v2.0.

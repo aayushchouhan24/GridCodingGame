@@ -7,7 +7,7 @@ const gameConfig = {
     playerSpeed: 50,
     delayTime: 100,
     canvas: document.getElementById('game-canvas'),
-    backgroundColor: '#000000',
+    backgroundColor: '#1c1b29',
     debug: false,
 }
 

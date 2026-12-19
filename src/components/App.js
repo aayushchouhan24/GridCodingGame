@@ -59,6 +59,7 @@ function renderInfo(run) {
       ${isRandom(level) ? '<button data-act="map">New map</button>' : ""}
       <button data-act="reset">Reset code</button>
       <button data-act="api">Commands</button>
+      <button data-act="solution">Solution</button>
       <button data-act="next" class="${done.has(level.id) ? "primary" : ""}" ${level.index === levels.length - 1 ? "disabled" : ""}>Next level</button>
     </div>`
 }
@@ -176,6 +177,10 @@ export function initializeApp() {
     }
     if (act === "map") { stopRun(); seed = Math.floor(Math.random() * 1e9); renderInfo(drawLevel()); log("New random map.", "#ffd23f") }
     if (act === "reset") { editor.setValue(level.starter || `// ${level.goal}\n`, 1) }
+    if (act === "solution" && confirm("Show the solution? It will replace the code in your editor.")) {
+      // Loaded only when asked for, so the answers are not in the main bundle
+      import("../../scripts/solutions.js").then(m => { stopRun(); editor.setValue(m.default[level.id].trim() + "\n", 1) })
+    }
     if (act === "next") { stopRun(); goTo(level.index + 1) }
   })
   const fromUrl = levels.find(l => l.id === new URLSearchParams(location.search).get("level"))

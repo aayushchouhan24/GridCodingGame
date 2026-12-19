@@ -10,7 +10,7 @@ Each command moves the player. The number says how many tiles.
 right(3)   // 3 tiles right
 down(2)    // then 2 tiles down
 \`\`\`
-Commands: \`right(n)\` \`left(n)\` \`up(n)\` \`down(n)\`. Water and rocks stop you.`,
+Commands: \`right(n)\` \`left(n)\` \`up(n)\` \`down(n)\`. Walls and crates stop you.`,
     levels: [
       { name: 'First Steps', goal: 'Walk right to the flag.', map: ['P..F'], starter: '// Move 3 tiles to the right\n', hint: 'right(3)' },
       { name: 'Straight Path', goal: 'The flag is 5 tiles down.', map: ['P', '.', '.', '.', '.', 'F'], starter: '', hint: 'down(5) moves down 5 tiles.' },
@@ -129,7 +129,7 @@ if (data.color === "red") {
 }
 \`\`\`
 Compare with \`=== !== < > <= >=\`.
-Sensors: \`isBlocked("up")\` is true when you cannot go that way. \`look("right")\` names the next tile ("water", "key", "door", "trap"...). \`inventory()\` lists what you carry. \`open()\` opens a door next to you with a key.`,
+Sensors: \`isBlocked("up")\` is true when you cannot go that way. \`look("right")\` names the next tile ("water" is a wall, "rock" is a crate, "key", "door", "trap"...). \`inventory()\` lists what you carry. \`open()\` opens a door next to you with a key.`,
     levels: [
       {
         name: 'Locked Door', goal: 'If you find a key, open the door. If not, take the long way round.',
