@@ -98,7 +98,7 @@ class Play extends Phaser.Scene {
         add(this.add.sprite(X, Y, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key), x, y)
       }
       else if (c === "S") add(this.add.image(X, Y, "doors", snap.switches[`${x},${y}`] ? LEVER_ON : LEVER_OFF), x, y)
-      else if (c === "T") add(this.add.container(X, Y, [["tipl", -8, -20], ["tipr", 8, -20], ["tl", -8, -4], ["tr", 8, -4], ["bl", -8, 12], ["br", 8, 12]].map(([k, dx, dy]) => this.add.sprite(dx, dy + 4, "traps", TRAP[k]).play(`spikes_${k}`))).setScale(0.6), x, y) // 48px of spikes squeezed inside the 32px cell
+      else if (c === "T") add(this.add.container(X, Y, [["tipl", -8, -20], ["tipr", 8, -20], ["tl", -8, -4], ["tr", 8, -4], ["bl", -8, 12], ["br", 8, 12]].map(([k, dx, dy]) => this.add.sprite(dx, dy - 4, "traps", TRAP[k]).play(`spikes_${k}`))).setScale(0.65), x, y) // 48px of spikes squeezed inside the 32px cell
       else if (c === "E") add(this.add.sprite(X, Y, "flask").play("flask"), x, y)
       else if (c === "L") {
         // A fire grate: burning = red light (blocked), out = green light (go)
