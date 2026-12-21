@@ -241,7 +241,6 @@ class Play extends Phaser.Scene {
     add(g)
     // Goal: a door set in the wall above it, else a treasure chest on it; either opens when the hero arrives
     this.exitDoor = voidFace(fx, fy - 1) ? add(this.add.sprite(px(fx), px(fy - 1), "walldoor", 0)) : this.add.sprite(px(fx), px(fy) - 4, "chest", 0).setDepth(4) // in front of the hero, who stands behind it
-    if (this.exitDoor.texture.key === "chest" && snap.start.y < fy) this.exitDoor.setAngle(180).setY(px(fy) + 4) // front faces a hero coming from above
     if (this.exitDoor.texture.key === "chest") this.extra.push(this.exitDoor)
     for (const [kind, X, Y, f] of deco) {
       if (kind === "prop") add(this.props(X, Y))
