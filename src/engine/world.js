@@ -40,7 +40,7 @@ export function createRng(seed) {
 // level (pools, traps, a notched wall, props). The added floor cannot be reached and every cell next to the
 // path stays blocked, so the puzzle is unchanged. `v` picks the variant; the last floor row stays clear for
 // the level's data, which the game lays out there.
-function roomy(rows, v, need = 0) {
+function roomy(rows, v, need = 0, open = false) {
   if (rows.length !== 1) return rows
   const s = rows[0], n = s.length, m = n + 4 <= SIZE - 2 && v % 3 ? 2 : 1, w0 = n + 2 * m
   if (w0 > SIZE) return rows
@@ -57,7 +57,7 @@ function roomy(rows, v, need = 0) {
     ['.'.repeat(W), row(i => (i === 1 || i === W - 2 ? 'R' : (i + v) % 5 === 2 ? 'T' : '.')), ends], // crates and traps
   ][v % 6]
   // vary by level: the divider under the path is water or a crate fence, and half the halls sit above the path
-  const fence = Math.floor(v / 2) % 3 === 1 ? 'R' : '#'
+  const fence = open ? '.' : Math.floor(v / 2) % 3 === 1 ? 'R' : '#'
   const out = [pl + wall + s + wall + pr, pl + side + fence.repeat(n) + side.split('').reverse().join('') + pr, ...hall]
   return Math.floor(v / 6) % 2 ? out.reverse() : out
 }
@@ -87,7 +87,10 @@ export function setup(level, seed) {
   const rng = createRng(seed)
   const data = level.data ? level.data(rng) : {}
   // how many data items the game will lay out as chests (see Game.drawData)
-  const rows = roomy(typeof level.map === 'function' ? level.map(data, rng) : level.map, level.index ?? 0, dataItems(data)?.length ?? 0)
+  const raw = typeof level.map === 'function' ? level.map(data, rng) : level.map
+  // "submit then walk through the gate" levels get an open hall: the data stands in it, in the hero's reach
+  const gateRoom = raw.length === 1 && raw[0] === 'P.G.F'
+  const rows = roomy(raw, level.index ?? 0, dataItems(data)?.length ?? 0, gateRoom)
   const w = Math.max(...rows.map(r => r.length)), h = rows.length
   if (w > SIZE || h > SIZE) throw new Error(`Map of ${level.id} is ${w}x${h}, larger than ${SIZE}`)
   const ox = Math.floor((SIZE - w) / 2), oy = Math.floor((SIZE - h) / 2)
@@ -102,7 +105,7 @@ export function setup(level, seed) {
   if (!start || !flag) throw new Error(`Map of ${level.id} needs a P and an F`)
   // Some levels limit steps to the shortest route of this run's map
   const maxSteps = level.steps ? level.steps(rows) : level.maxSteps
-  return { data, grid, start, flag, ox, oy, w, h, maxSteps }
+  return { data, grid, start, flag, ox, oy, w, h, maxSteps, gateRoom }
 }
 
 class Halt extends Error {}

@@ -286,7 +286,7 @@ class Play extends Phaser.Scene {
   // The level's data on screen: one labelled crate per list item (or letter), on floor the hero cannot reach,
   // at most 16; nothing when there is no such floor. peek/swap/submit animate them during the replay.
   drawData(snap, add) {
-    this.items = []; this.wiring = null
+    this.items = []; this.wiring = null; this.gateRoom = !!snap.gateRoom; this.away = false
     if (snap.dataOnMap) return // the level's map already is its data
     const d = snap.data ?? {}, n = d.hidden?.length ?? 0
     this.listLen = n
@@ -309,12 +309,24 @@ class Play extends Phaser.Scene {
       if (run >= vals.length && (!best || run > best.run)) best = { x: x - run, y, run }
       run = 0
     }
-    const mat = Object.values(d).find(v => Array.isArray(v) && v.length >= 4 && v.every(r => r.length === v[0].length && ((typeof r === "string" && /^[.#]+$/.test(r)) || (Array.isArray(r) && r.every(Number.isFinite)))))
+    const mat = Object.values(d).find(v => Array.isArray(v) && v.length >= 4 && v[0]?.length >= 4 && v.every(r => r.length === v[0].length && ((typeof r === "string" && /^[.#]+$/.test(r)) || (Array.isArray(r) && r.every(Number.isFinite)))))
     if (mat) return this.drawMatrix(mat, runs, add, (x, y) => (g[y]?.[x] ?? "#") !== "#" && !reach.has(`${x},${y}`))
+    if (snap.gateRoom) {
+      // the chests stand two rows from the path, in the open hall; the hero stands in the row between
+      const sy = snap.start.y, dir = (g[sy + 1]?.[snap.start.x] ?? "#") !== "#" ? 1 : -1, cy = sy + 2 * dir
+      best = null
+      for (let x = 0, run = 0; x <= (g[cy]?.length ?? 0); x++) {
+        if (x < g[cy].length && g[cy][x] === ".") { run++; continue }
+        if (run >= vals.length && (!best || run > best.run)) best = { x: x - run, y: cy, run }
+        run = 0
+      }
+      this.standY = px(sy + dir); this.hallDir = dir
+      if (best) this.clearProps(best.x * CELL - 8, (best.x + best.run) * CELL + 8, Math.min(px(sy), px(cy)) - 40, Math.max(px(sy), px(cy)) + 40)
+    }
     if (!best) return // no spare floor: show nothing rather than clutter the walls
     // [start, end] pairs draw as glowing bars on a time line instead of chests
     const spans = Object.values(d).find(v => Array.isArray(v) && v.length > 1 && v.every(e => Array.isArray(e) && e.length === 2 && e.every(Number.isFinite) && e[0] <= e[1]))
-    if (spans) return this.drawSpans(spans, best, add)
+    if (spans) return this.drawSpans(spans, best, add, snap.gateRoom ? this.hallDir : -1)
     // a grid of "."/"#" rows or of numbers draws as a glowing mini map; switch wiring as levers and lamps
     if (Array.isArray(d.wiring)) return this.drawWiring(d.wiring, best, add)
     const step = Math.min(CELL, (best.run * CELL) / vals.length)
@@ -444,10 +456,11 @@ class Play extends Phaser.Scene {
     add(gl.setDepth(3)); add(core.setDepth(4))
     this.wiring = wiring
   }
-  drawSpans(spans, best, add) {
+  drawSpans(spans, best, add, away = -1) {
+    // bars stack away from the hero's path (up by default)
     const lo = Math.min(...spans.map(e => e[0])), hi = Math.max(...spans.map(e => e[1]))
     const xa = best.x * CELL + 10, xb = (best.x + best.run) * CELL - 10, X = t => xa + ((t - lo) / (hi - lo || 1)) * (xb - xa)
-    const gap = 5, axis = px(best.y) + 4, top = axis - 6 - spans.length * gap
+    const gap = 5, axis = px(best.y) + (away < 0 ? 4 : -12), top = away < 0 ? axis - 6 - spans.length * gap : axis + 8
     for (const p of this.layer.list) if (p.list?.[0]?.texture?.key === "props" && p.x > xa - 20 && p.x < xb + 20 && p.y < axis + 8 && p.y > top - 20) p.setVisible(false)
     const g = this.add.graphics()
     // the time axis with a tick and number every few units
@@ -455,7 +468,7 @@ class Play extends Phaser.Scene {
     const every = Math.max(1, Math.ceil((hi - lo) / 8))
     for (let t = lo; t <= hi; t += every) {
       g.lineBetween(X(t), axis - 1.5, X(t), axis + 1.5)
-      add(this.add.text(X(t), axis + 2, String(t), { fontFamily: "monospace", fontSize: "6px", color: "#bff0ff", stroke: "#15141b", strokeThickness: 2 }).setOrigin(0.5, 0).setResolution(8).setDepth(6))
+      add(this.add.text(X(t), away < 0 ? axis + 2 : axis - 2, String(t), { fontFamily: "monospace", fontSize: "6px", color: "#bff0ff", stroke: "#15141b", strokeThickness: 2 }).setOrigin(0.5, away < 0 ? 0 : 1).setResolution(8).setDepth(6))
     }
     add(g.setDepth(4))
     const colors = [0x3fa9ff, 0x9b6bff, 0x4fd9a0, 0xffc857, 0xff7aa8]
@@ -490,11 +503,33 @@ class Play extends Phaser.Scene {
     } else { it.t.setText(String(v).slice(0, 6)).setFontSize(8).setX(0).setVisible(true) }
   }
 
+  // In gate rooms the hero walks over to the chest it is working on, and back before it moves again
+  async walkLine(x1, y1, tween) {
+    const x0 = this.player.x, y0 = this.player.y, d = Math.abs(x1 - x0) + Math.abs(y1 - y0)
+    if (d < 1) return
+    if (x1 !== x0) this.face(x1 > x0 ? "right" : "left")
+    if (this.player.anims.currentAnim?.key !== "hero_walk") this.player.play("hero_walk")
+    await tween({ targets: this.player, x: x1, y: y1, duration: (d / CELL) * this.stepMs })
+  }
+  async visit(x, tween) {
+    if (!this.gateRoom || !this.stepMs) return
+    if (!this.away) { this.home = { x: this.player.x, y: this.player.y }; this.away = true; await this.walkLine(this.player.x, this.standY, tween) }
+    await this.walkLine(x, this.standY, tween)
+    this.player.play("hero_idle")
+  }
+  async goHome(tween) {
+    if (!this.away) return
+    this.away = false
+    await this.walkLine(this.home.x, this.standY, tween)
+    await this.walkLine(this.home.x, this.home.y, tween)
+  }
+
   async dataAction(a, tween) {
     if (a.t === "submit" && this.wiring && Array.isArray(a.value)) {
       // flip each pressed switch and the lamps it is wired to
       for (const i of a.value) {
         if (!this.levers[i]) continue
+        await this.visit(this.levers[i].x, tween)
         this.levers[i].setFrame(LEVER_ON)
         for (const j of this.wiring[i]) { const l = this.lamps[j]; if (!l) continue; const on = !l.getData("on"); l.setData("on", on); l.setAlpha(on ? 1 : 0.3) }
         await tween({ targets: this.levers[i], y: this.levers[i].y - 3, duration: 120, yoyo: true })
@@ -505,10 +540,12 @@ class Play extends Phaser.Scene {
     if (!items.length) return
     if (a.t === "peek") {
       const it = items[this.slotOf(a.i)]; if (!it) return
+      await this.visit(it.c.x, tween)
       this.label(it, tag(a.value)); it.t.setColor("#7ee3ff")
       await tween({ targets: it.c, y: it.c.y - 5, duration: 90, yoyo: true })
     } else if (a.t === "swap") {
       const p = items[this.slotOf(a.i)], q = items[this.slotOf(a.j)]; if (!p || !q || p === q) return
+      await this.visit((p.c.x + q.c.x) / 2, tween)
       const [px1, qx1] = [p.c.x, q.c.x]
       await Promise.all([tween({ targets: p.c, x: qx1, duration: 180 }), tween({ targets: q.c, x: px1, duration: 180 })])
       ;[items[this.slotOf(a.i)], items[this.slotOf(a.j)]] = [q, p]
@@ -517,6 +554,7 @@ class Play extends Phaser.Scene {
       if (Array.isArray(v) && v.length === items.length) {
         // put the crates in the submitted order
         const slots = items.map(it => it.c.x), left = [...items]
+        await this.visit((slots[0] + slots.at(-1)) / 2, tween)
         await Promise.all(v.map((e, k) => {
           const i = left.findIndex(it => it.value === tag(e) || it.value.startsWith(`${e}:`))
           const it = i >= 0 ? left.splice(i, 1)[0] : left.shift()
@@ -527,12 +565,14 @@ class Play extends Phaser.Scene {
       }
       // a list of positions opens each of those chests
       if (Array.isArray(v) && v.length && v.every(k => Number.isInteger(k) && k >= 0 && k < items.length)) {
+        await this.visit(items[v[0]].c.x, tween)
         await Promise.all(v.map(k => { const it = items[k]; it.chest.play("chest_open"); it.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b"); return tween({ targets: it.c, y: it.c.y - 6, duration: 160, yoyo: true }) }))
         return
       }
       let i = items.findIndex(it => it.value === tag(v) || it.value.startsWith(`${v}:`))
       if (i < 0 && Number.isInteger(v) && v >= 0 && v < Math.max(items.length, this.listLen ?? 0)) i = this.slotOf(v)
       const hit = items[i]
+      if (hit) await this.visit(hit.c.x, tween)
       if (!hit) { await tween({ targets: items.map(it => it.c), x: "+=2", duration: 50, yoyo: true, repeat: 2 }); return }
       hit.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b"); if (!a.ok) hit.icon.setTint(0xff6b6b)
       hit.chest.play("chest_open")
@@ -576,8 +616,12 @@ class Play extends Phaser.Scene {
     const tween = cfg => new Promise(done => this.tweens.add({ ...cfg, onComplete: done }))
     // the hero stops at the goal only if no later move, bump or crash follows
     const lastMove = actions.findLastIndex(a => a.t === "move" || a.t === "crash" || a.t === "bump")
+    // walking to chests only when there are few data actions; long sorts and searches just light the chests
+    const dataActs = actions.filter(a => a.t === "peek" || a.t === "swap" || a.t === "submit").length
+    this.stepMs = dataActs <= 24 ? Math.max(60, speed) : 0
     for (const [ai, a] of actions.entries()) {
       if (this.token !== token) return
+      if (this.away && !["peek", "swap", "submit", "log", "gate"].includes(a.t)) await this.goHome(tween)
       if (a.t === "move") {
         this.face(a.dir)
         if (this.player.anims.currentAnim?.key !== "hero_walk") this.player.play("hero_walk")
