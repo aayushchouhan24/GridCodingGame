@@ -217,7 +217,12 @@ In levels with a hidden list, \`peek(i)\` reads and \`swap(i, j)\` swaps two pos
           }
           return { route, tiles: seen.size }
         },
-        map: () => Array.from({ length: 7 }, (_, y) => (y === 3 ? 'FG' : '##') + (y === 3 ? '.P' + '.'.repeat(7) : '.'.repeat(9))),
+        // the route stays inside the 9x7 middle; crates and spikes frame it
+        map: () => [
+          '##R..T.R.T.R',
+          ...Array.from({ length: 7 }, (_, y) => (y === 3 ? 'FG.P' + '.'.repeat(7) : '##' + '.'.repeat(9)) + '.R..R.R'[y]),
+          '##RR.T...TRR',
+        ],
         answer: (d, v) => v === d.tiles,
         hint: 'Keep position x, y yourself (or use position()), add `${x},${y}` to a Set each step. Push moves, pop them back, then left(3).',
       },
