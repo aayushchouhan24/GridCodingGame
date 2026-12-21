@@ -3,7 +3,7 @@ import { carve, maze, scatter, shortest, find, LOOP, ARRAY, RECURSION, NO_SORT, 
 
 const GATE = ['P.G.F']
 const NO_LOOPS = [/\b(for|while)\s*\(/, 'No loops in this level: use recursion.']
-const WORDS = ['apple', 'river', 'stone', 'cloud', 'tiger', 'pixel', 'ocean', 'lemon']
+const WORDS = ['apple', 'pearl', 'stone', 'bread', 'skull', 'sword', 'shell', 'lemon']
 const NAMES = ['Ada', 'Bo', 'Cy', 'Di', 'Eve', 'Fin', 'Gus']
 const sorted = a => a.every((v, i) => i === 0 || a[i - 1] <= v)
 const sortedHiddenGate = s => sorted(s.hidden)

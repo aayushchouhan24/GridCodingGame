@@ -2,7 +2,7 @@
 import { carve, VAR, IF, LOOP, FUNC, ARRAY, NO_NUMBER_MOVES, same } from './helpers.js'
 
 const GATE = ['P.G.F'] // submit the right answer, then right(4)
-const WORDS = ['apple', 'river', 'stone', 'cloud', 'tiger', 'pixel', 'ocean', 'lemon', 'robot', 'flame', 'maple', 'comet']
+const WORDS = ['apple', 'pearl', 'stone', 'bread', 'skull', 'sword', 'shell', 'lemon', 'bone', 'flame', 'maple', 'comet']
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz'
 const TWO_FUNCS = [{ test: c => (c.match(/function\s+\w+|=>/g) || []).length >= 2 }, 'Write two functions.']
 const NESTED_IF = [/\bif\s*\([^]*?\{[^}]*\bif\s*\(/, 'Put an if inside another if.']

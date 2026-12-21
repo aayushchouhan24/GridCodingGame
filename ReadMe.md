@@ -55,4 +55,5 @@ node scripts/test-levels.mjs   # plays every level with a reference solution on 
 ## Art credits
 
 - Dungeon tiles, doors, traps, torches and objects: [Free 2D Top Down Pixel Dungeon Asset Pack](https://craftpix.net/freebies/) by CraftPix.net ([license](https://craftpix.net/file-licenses/)).
+- Item icons: Free - Raven Fantasy Icons (16x16), a few frames copied into `public/dungeon/icons.png`.
 - Hero, coin, flag and flask: 2D Pixel Dungeon Asset Pack v2.0.
