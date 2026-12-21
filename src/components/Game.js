@@ -35,7 +35,7 @@ class Play extends Phaser.Scene {
     this.load.spritesheet("props", "/dungeon/props.png", { frameWidth: 16, frameHeight: 32 })
     this.load.spritesheet("candles", "/dungeon/candles.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("exit", "/dungeon/exit.png", { frameWidth: 32, frameHeight: 48 })
-    this.load.spritesheet("chest", "/dungeon/chest.png", { frameWidth: 32, frameHeight: 16 })
+    this.load.spritesheet("chest", "/dungeon/chest.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("walldoor", "/dungeon/walldoor.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("door_side", "/dungeon/door_side.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("gate_side", "/dungeon/gate_side.png", { frameWidth: 32, frameHeight: 32 })
@@ -96,8 +96,8 @@ class Play extends Phaser.Scene {
         const walled = (snap.grid[y][x - 1] ?? "#") === "#" && (snap.grid[y][x + 1] ?? "#") === "#"
         const key = (c === "D" ? "door" : "gate") + (walled ? "" : "_side")
         add(this.add.sprite(X, Y, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key), x, y)
-        // the wall the door is set in: its brick cap sits above, where there is floor and no wall face
-        if (walled && (snap.grid[y - 1]?.[x] ?? "#") !== "#") for (const i of [0, 1]) add(this.add.image(X - 8 + 16 * i, Y - 24, "walls", (c === "D" ? 433 : 435) + i))
+        // the wall the door is set in: its brick cap always sits above it
+        if (walled) for (const i of [0, 1]) add(this.add.image(X - 8 + 16 * i, Y - 24, "walls", 70))
       }
       else if (c === "S") add(this.add.image(X, Y, "doors", snap.switches[`${x},${y}`] ? LEVER_ON : LEVER_OFF), x, y)
       else if (c === "T") add(this.add.container(X, Y, [["tipl", -8, -20], ["tipr", 8, -20], ["tl", -8, -4], ["tr", 8, -4], ["bl", -8, 12], ["br", 8, 12]].map(([k, dx, dy]) => this.add.sprite(dx, dy - 4, "traps", TRAP[k]).play(`spikes_${k}`))).setScale(0.65), x, y) // 48px of spikes squeezed inside the 32px cell
@@ -225,8 +225,8 @@ class Play extends Phaser.Scene {
     }
     // Shadow on the floor under a wall face, and very faint cell lines so steps are easy to count
     for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) if (open(x, y) && voidFace(x, y - 1)) g.fillStyle(0x000000, 0.25).fillRect(x * CELL, y * CELL, CELL, 4)
-    // Cell lines only where the hero can walk (decor floor has none): one thin light line per edge
-    const reach = new Set([`${snap.start.x},${snap.start.y}`]), todo = [[snap.start.x, snap.start.y]]
+    // Cell lines only in the counting worlds, and only where the hero can walk: one thin light line per edge
+    const reach = new Set(snap.countGrid ? [`${snap.start.x},${snap.start.y}`] : []), todo = snap.countGrid ? [[snap.start.x, snap.start.y]] : []
     while (todo.length) {
       const [x, y] = todo.pop()
       for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (open(a, b) && !reach.has(`${a},${b}`)) { reach.add(`${a},${b}`); todo.push([a, b]) }
@@ -240,7 +240,7 @@ class Play extends Phaser.Scene {
     }
     add(g)
     // Goal: a door set in the wall above it, else a treasure chest on it; either opens when the hero arrives
-    this.exitDoor = voidFace(fx, fy - 1) ? add(this.add.sprite(px(fx), px(fy - 1), "walldoor", 0)) : this.add.sprite(px(fx), px(fy), "chest", 0).setDepth(4) // in front of the hero, who stands behind it
+    this.exitDoor = voidFace(fx, fy - 1) ? add(this.add.sprite(px(fx), px(fy - 1), "walldoor", 0)) : this.add.sprite(px(fx), px(fy) - 4, "chest", 0).setDepth(4) // in front of the hero, who stands behind it
     if (this.exitDoor.texture.key === "chest") this.extra.push(this.exitDoor)
     for (const [kind, X, Y, f] of deco) {
       if (kind === "prop") add(this.props(X, Y))

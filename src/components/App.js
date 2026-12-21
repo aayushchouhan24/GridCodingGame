@@ -42,7 +42,7 @@ function clearConsole() { consoleBox.setValue(""); resetConsoleLine() }
 function drawLevel() {
   const run = setup(level, seed)
   scene().stop()
-  scene().show({ ...run, grid: run.grid, start: run.start, flag: run.flag, switches: switchesOf(run), gateOpen: false, energy: run.data.energy ?? level.energy ?? Infinity })
+  scene().show({ ...run, grid: run.grid, start: run.start, flag: run.flag, switches: switchesOf(run), gateOpen: false, countGrid: level.worldNumber <= 2, energy: run.data.energy ?? level.energy ?? Infinity })
   return run
 }
 function switchesOf(run) {
