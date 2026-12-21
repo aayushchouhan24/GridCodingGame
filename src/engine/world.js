@@ -60,7 +60,8 @@ function roomy(rows, v, need = 0, open = false) {
   const fence = open ? '.' : Math.floor(v / 2) % 3 === 1 ? 'R' : '#'
   // an open hall joins the path only before the gate, so the gate still seals the way out
   const under = open ? [...s].map((c, i) => (i < s.indexOf('G') ? '.' : '#')).join('') + '#'.repeat(m) : fence.repeat(n) + side.split('').reverse().join('')
-  const out = [pl + wall + s + wall + pr, pl + side + under + pr, ...hall]
+  // open halls get a clear lane in front of the chests, where the hero walks
+  const out = [pl + wall + s + wall + pr, pl + side + under + pr, ...(open ? ['.'.repeat(W)] : []), ...hall]
   return Math.floor(v / 6) % 2 ? out.reverse() : out
 }
 

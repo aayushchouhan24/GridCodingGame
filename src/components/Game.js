@@ -312,15 +312,25 @@ class Play extends Phaser.Scene {
     const mat = Object.values(d).find(v => Array.isArray(v) && v.length >= 4 && v[0]?.length >= 4 && v.every(r => r.length === v[0].length && ((typeof r === "string" && /^[.#]+$/.test(r)) || (Array.isArray(r) && r.every(Number.isFinite)))))
     if (mat) return this.drawMatrix(mat, runs, add, (x, y) => (g[y]?.[x] ?? "#") !== "#" && !reach.has(`${x},${y}`))
     if (snap.gateRoom) {
-      // the chests stand two rows from the path, in the open hall; the hero stands in the row between
-      const sy = snap.start.y, dir = (g[sy + 1]?.[snap.start.x] ?? "#") !== "#" ? 1 : -1, cy = sy + 2 * dir
-      best = null
-      for (let x = 0, run = 0; x <= (g[cy]?.length ?? 0); x++) {
-        if (x < g[cy].length && g[cy][x] === ".") { run++; continue }
-        if (run >= vals.length && (!best || run > best.run)) best = { x: x - run, y: cy, run }
-        run = 0
+      // chests three rows out; the hero walks the open row between them and the vault wall, never through it
+      const sy = snap.start.y, sx = snap.start.x, dir = (g[sy + 1]?.[sx] ?? "#") !== "#" ? 1 : -1
+      const open = (x, y) => g[y]?.[x] === "."
+      const find = (cy, wy) => {
+        let found = null
+        for (let x = 0, run = 0; x <= (g[cy]?.length ?? 0); x++) {
+          if (open(x, cy) && open(x, wy)) { run++; continue }
+          const r = { x: x - run, y: cy, run }, lo = Math.min(sx, r.x), hi = Math.max(sx, r.x + r.run - 1)
+          let path = true
+          for (let i = lo; i <= hi && path; i++) path = open(i, wy) || (i === sx && g[wy]?.[i] === "P")
+          if (run >= vals.length && path && (!found || run > found.run)) found = r
+          run = 0
+        }
+        return found
       }
-      this.standY = px(sy + dir); this.hallDir = dir
+      best = find(sy + 3 * dir, sy + 2 * dir)
+      const cy = best ? sy + 3 * dir : sy + 2 * dir
+      if (!best) { best = find(cy, cy); this.gateRoom = false } // no clear walking row: the chests just react
+      this.standY = px(sy + 2 * dir); this.hallDir = dir
       if (best) this.clearProps(best.x * CELL - 8, (best.x + best.run) * CELL + 8, Math.min(px(sy), px(cy)) - 40, Math.max(px(sy), px(cy)) + 40)
     }
     if (!best) return // no spare floor: show nothing rather than clutter the walls
