@@ -21,10 +21,10 @@ const HERO = 0 // knight; frame HERO + 14 is its second idle frame
 let SALT = 0 // per level, so two levels with the same shape still get different decor
 const hash = (x, y) => ((x * 73856093) ^ (y * 19349663) ^ (SALT * 83492791)) >>> 0
 
-// frames in /dungeon/icons.png (Raven Fantasy Icons); no text on the board: a value with no icon gets a scroll
+// frames in /dungeon/icons.png (Raven Fantasy Icons); item words show only their icon; numbers and other values show a small text tag
 const ICON = { key: 0, unlock: 0, unlocked: 0, coin: 1, gold: 2, rock: 3, stone: 4, leaf: 5, maple: 5, shell: 6, apple: 7, lemon: 8, flame: 9, comet: 10, sword: 11, potion: 12, book: 13, scroll: 14, skull: 15, bone: 16, fish: 17, carrot: 18, bread: 19, cheese: 20, pearl: 21, trophy: 22, lock: 23, locked: 23, chest: 23, blue: 25, green: 26, red: 27, orange: 28, purple: 30, white: 32, pink: 33, yellow: 35 }
 const ARROW = { left: 0, up: 90, right: 180, down: -90 } // frame 41 points left
-const iconOf = v => (ARROW[v] !== undefined ? 41 : ICON[v] ?? 14)
+const iconOf = v => (ARROW[v] !== undefined ? 41 : ICON[v])
 
 class Play extends Phaser.Scene {
   constructor() { super("play") }
@@ -312,11 +312,25 @@ class Play extends Phaser.Scene {
       // a small chest with a dark tag above it showing the value
       const chest = this.add.sprite(0, 2, "chest", 0).setScale(0.7)
       // hidden values ("?", "#k") start as a closed chest with no icon
-      const icon = this.add.image(0, -12, "icons", iconOf(v)).setAngle(ARROW[v] ?? 0).setVisible(!/^[?#]/.test(v))
-      c.add([chest, icon])
-      this.items.push({ c, chest, icon, value: v })
+      const icon = this.add.image(0, -12, "icons", 14).setScale(0.75)
+      const t = this.add.text(0, -12, "", { fontFamily: "monospace", fontSize: "8px", fontStyle: "bold", color: "#ffe9a8", stroke: "#15141b", strokeThickness: 3 }).setOrigin(0.5).setResolution(8)
+      // both float gently above the chest
+      this.tweens.add({ targets: [icon, t], y: -15, duration: 900 + i * 70, yoyo: true, repeat: -1, ease: "Sine.inOut" })
+      c.add([chest, icon, t])
+      const it = { c, chest, icon, t, value: v }
+      if (!/^[?#]/.test(v)) this.label(it, v)
+      else { icon.setVisible(false); t.setVisible(false) }
+      this.items.push(it)
       add(c)
     })
+  }
+
+  // show a value as its icon, or as text when it has none
+  label(it, v) {
+    const f = iconOf(v)
+    it.icon.setVisible(f !== undefined); it.t.setVisible(f === undefined)
+    if (f !== undefined) it.icon.setFrame(f).setAngle(ARROW[v] ?? 0)
+    else it.t.setText(String(v).slice(0, 6))
   }
 
   async dataAction(a, tween) {
@@ -324,8 +338,7 @@ class Play extends Phaser.Scene {
     if (!items.length) return
     if (a.t === "peek") {
       const it = items[this.slotOf(a.i)]; if (!it) return
-      const v = tag(a.value)
-      it.icon.setFrame(iconOf(v)).setAngle(ARROW[v] ?? 0).setVisible(true)
+      this.label(it, tag(a.value)); it.t.setColor("#7ee3ff")
       await tween({ targets: it.c, y: it.c.y - 5, duration: 90, yoyo: true })
     } else if (a.t === "swap") {
       const p = items[this.slotOf(a.i)], q = items[this.slotOf(a.j)]; if (!p || !q || p === q) return
@@ -342,14 +355,14 @@ class Play extends Phaser.Scene {
           const it = i >= 0 ? left.splice(i, 1)[0] : left.shift()
           return tween({ targets: it.c, x: slots[k], duration: 300 })
         }))
-        if (!a.ok) items.forEach(it => it.icon.setTint(0xff6b6b))
+        items.forEach(it => { it.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b"); if (!a.ok) it.icon.setTint(0xff6b6b) })
         return
       }
       let i = items.findIndex(it => it.value === tag(v) || it.value.startsWith(`${v}:`))
       if (i < 0 && Number.isInteger(v) && v >= 0 && v < Math.max(items.length, this.listLen ?? 0)) i = this.slotOf(v)
       const hit = items[i]
       if (!hit) { await tween({ targets: items.map(it => it.c), x: "+=2", duration: 50, yoyo: true, repeat: 2 }); return }
-      if (!a.ok) hit.icon.setTint(0xff6b6b)
+      hit.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b"); if (!a.ok) hit.icon.setTint(0xff6b6b)
       hit.chest.play("chest_open")
       const ring = this.add.circle(hit.c.x, hit.c.y, 14, glow, 0.35)
       this.layer.add(ring)
