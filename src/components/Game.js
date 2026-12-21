@@ -333,10 +333,12 @@ class Play extends Phaser.Scene {
       const loot = d.items?.[i]
       if (loot && Number.isFinite(loot.w) && Number.isFinite(loot.v)) {
         // a knapsack item: loot icon, its weight in grey and value in gold
-        icon.setFrame(LOOT[i % LOOT.length]).setY(-14)
-        t.setText(`${loot.w}kg`).setFontSize(6).setColor("#c9c6d8").setPosition(-5, -4)
-        c.add(this.add.text(6, -4, String(loot.v), { fontFamily: "monospace", fontSize: "6px", fontStyle: "bold", color: "#ffd75e", stroke: "#15141b", strokeThickness: 2 }).setOrigin(0.5).setResolution(8))
-        this.tweens.killTweensOf([icon, t]); this.tweens.add({ targets: icon, y: -17, duration: 900 + i * 70, yoyo: true, repeat: -1, ease: "Sine.inOut" })
+        // item icon, then its weight, then a coin with its value
+        icon.setFrame(LOOT[i % LOOT.length]).setY(-26)
+        t.setText(`${loot.w}kg`).setFontSize(7).setColor("#d8d5e8").setPosition(0, -15)
+        const cv = this.add.text(3, -6, String(loot.v), { fontFamily: "monospace", fontSize: "7px", fontStyle: "bold", color: "#ffd75e", stroke: "#15141b", strokeThickness: 2 }).setOrigin(0, 0.5).setResolution(8)
+        c.add([this.add.image(-3, -6, "icons", ICON.coin).setScale(0.45), cv])
+        this.tweens.killTweensOf([icon, t]); this.tweens.add({ targets: icon, y: -29, duration: 900 + i * 70, yoyo: true, repeat: -1, ease: "Sine.inOut" })
       } else if (!/^[?#]/.test(v)) this.label(it, v)
       else { icon.setVisible(false); t.setVisible(false) }
       this.items.push(it)
@@ -345,9 +347,9 @@ class Play extends Phaser.Scene {
     // keep the space above the chests clear of props
     for (const p of this.layer.list) if (p.list?.[0]?.texture?.key === "props" && p.x > x0 - 8 && p.x < x0 + step * vals.length + 8 && p.y < y0 && p.y > y0 - 48) p.setVisible(false)
     // a numeric target floats above the row as a coin with its value
-    const goalNum = Number.isFinite(d.target) ? [ICON.coin, String(d.target)] : Number.isFinite(d.capacity) ? [ICON.chest, `${d.capacity}kg`] : null
+    const goalNum = Number.isFinite(d.target) ? [ICON.coin, String(d.target)] : Number.isFinite(d.capacity) ? [ICON.chest, `max ${d.capacity}kg`] : null
     if (goalNum && !hasLinks()) {
-      const cx = x0 + (step * vals.length) / 2, cy = y0 - 26
+      const cx = x0 + (step * vals.length) / 2, cy = y0 - (d.items ? 44 : 26)
       const coin = this.add.image(cx - 6, cy, "icons", goalNum[0]).setScale(0.8), t = this.add.text(cx + 3, cy, goalNum[1], { fontFamily: "monospace", fontSize: "8px", fontStyle: "bold", color: "#ffe9a8", stroke: "#15141b", strokeThickness: 3 }).setOrigin(0, 0.5).setResolution(8)
       add(coin.setDepth(6)); add(t.setDepth(6))
       this.tweens.add({ targets: [coin, t], y: cy - 3, duration: 1000, yoyo: true, repeat: -1, ease: "Sine.inOut" })
@@ -410,19 +412,18 @@ class Play extends Phaser.Scene {
     this.clearProps(left - 20, left + w + 20, top - 20, bottom + 8)
     const nums = typeof m[0] !== "string", flat = nums ? m.flat() : [], lo = Math.min(...flat), hi = Math.max(...flat)
     const mix = (a, b, t) => { const c = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.ValueToColor(a), Phaser.Display.Color.ValueToColor(b), 100, t * 100); return Phaser.Display.Color.GetColor(c.r, c.g, c.b) }
+    // a mosaic set into the floor: stone rim, flagstones, tiny crates for walls; costs tint the stones
     const g = this.add.graphics()
-    g.fillStyle(0x0b1524, 0.85).fillRect(left - 2, top - 2, w + 4, h + 4).lineStyle(0.5, 0x3fa9ff, 0.7).strokeRect(left - 2, top - 2, w + 4, h + 4)
+    g.fillStyle(0x2a2833, 1).fillRect(left - 3, top - 3, w + 6, h + 6).lineStyle(1, 0x6d6a85, 1).strokeRect(left - 2.5, top - 2.5, w + 5, h + 5)
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-      const v = m[y][x]
-      const color = nums ? mix(0x4fd97a, 0xff6b6b, (v - lo) / (hi - lo || 1)) : v === "#" ? 0x2a2833 : 0x3fa9ff
-      g.fillStyle(color, nums ? 0.85 : v === "#" ? 1 : 0.45).fillRect(left + x * cs + 0.3, top + y * cs + 0.3, cs - 0.6, cs - 0.6)
+      const v = m[y][x], X = left + x * cs, Y = top + y * cs
+      g.fillStyle(nums ? mix(0x6f8f5a, 0x9a4a3a, (v - lo) / (hi - lo || 1)) : (x + y) % 2 ? 0x9895b0 : 0x8e8ba6, 1).fillRect(X + 0.25, Y + 0.25, cs - 0.5, cs - 0.5)
+      if (v === "#") g.fillStyle(0x1b1a22, 1).fillRect(X + 0.25, Y + 0.25, cs - 0.5, cs - 0.5) // walls are dark pits
     }
-    // start and end corners
-    g.fillStyle(0xe6fbff, 1).fillRect(left + 0.3, top + 0.3, cs - 0.6, cs - 0.6).fillStyle(0xffd75e, 1).fillRect(left + w - cs + 0.3, top + h - cs + 0.3, cs - 0.6, cs - 0.6)
     add(g.setDepth(4))
-    const glow = this.add.rectangle(left + w / 2, top + h / 2, w + 8, h + 8, 0x3fa9ff, 0.12).setBlendMode(Phaser.BlendModes.ADD)
-    add(glow.setDepth(3))
-    this.tweens.add({ targets: glow, alpha: 0.35, duration: 1200, yoyo: true, repeat: -1, ease: "Sine.inOut" })
+    // start and end: a flame and a chest
+    add(this.add.image(left + cs / 2, top + cs / 2, "icons", ICON.flame).setDisplaySize(cs * 1.3, cs * 1.3).setDepth(6))
+    add(this.add.image(left + w - cs / 2, top + h - cs / 2, "icons", ICON.chest).setDisplaySize(cs * 1.3, cs * 1.3).setDepth(6))
   }
   drawWiring(wiring, best, add) {
     // switches on the left, lamps on the right; a glowing thread for each wire
