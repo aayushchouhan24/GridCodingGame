@@ -294,7 +294,7 @@ class Play extends Phaser.Scene {
     let best = null
     for (let y = g.length - 1; y >= 0; y--) for (let x = 0, run = 0; x <= g[y].length; x++) {
       if (x < g[y].length && g[y][x] === "." && !reach.has(`${x},${y}`)) { run++; continue }
-      if (run * 2 >= vals.length && (!best || run > best.run)) best = { x: x - run, y, run }
+      if (run >= vals.length && (!best || run > best.run)) best = { x: x - run, y, run }
       run = 0
     }
     if (!best) return // no spare floor: show nothing rather than clutter the walls
@@ -302,10 +302,12 @@ class Play extends Phaser.Scene {
     const x0 = best.x * CELL + (best.run * CELL - step * vals.length) / 2, y0 = px(best.y)
     vals.forEach((v, i) => {
       const c = this.add.container(x0 + step * (i + 0.5), y0)
-      c.add(this.add.image(0, 4, "props", 4).setScale(step < CELL ? 0.55 : 0.8))
-      const t = this.add.text(0, -9, label(v), { fontFamily: "monospace", fontSize: "8px", color: "#ffe9a8", stroke: "#000", strokeThickness: 2 }).setOrigin(0.5).setResolution(6)
-      c.add([t, this.add.text(0, 13, String(i), { fontFamily: "monospace", fontSize: "6px", color: "#9a97b5" }).setOrigin(0.5).setResolution(6)])
-      this.items.push({ c, t, value: label(v) })
+      // a small chest with a dark tag above it showing the value
+      const chest = this.add.sprite(0, 2, "chest", 0).setScale(0.7)
+      const t = this.add.text(0, -11, label(v), { fontFamily: "monospace", fontSize: "6px", color: "#ffe9a8" }).setOrigin(0.5).setResolution(8)
+      const tag = this.add.rectangle(0, -11, Math.max(10, t.width + 4), 8, 0x15141b, 0.85).setStrokeStyle(1, 0x3a3848)
+      c.add([chest, tag, t])
+      this.items.push({ c, t, tag, chest, value: label(v) })
       add(c)
     })
   }
@@ -315,7 +317,7 @@ class Play extends Phaser.Scene {
     if (!items.length) return
     if (a.t === "peek") {
       const it = items[a.i]; if (!it) return
-      it.t.setText(String(a.value).slice(0, 6)).setColor("#7ee3ff")
+      it.t.setText(String(a.value).slice(0, 6)).setColor("#7ee3ff"); it.tag.width = Math.max(10, it.t.width + 4)
       await tween({ targets: it.c, y: it.c.y - 5, duration: 90, yoyo: true })
     } else if (a.t === "swap") {
       const p = items[a.i], q = items[a.j]; if (!p || !q || p === q) return
@@ -340,6 +342,7 @@ class Play extends Phaser.Scene {
       const hit = items[i]
       if (!hit) { await tween({ targets: items.map(it => it.c), x: "+=2", duration: 50, yoyo: true, repeat: 2 }); return }
       hit.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b")
+      hit.chest.play("chest_open")
       const ring = this.add.circle(hit.c.x, hit.c.y, 14, glow, 0.35)
       this.layer.add(ring)
       await tween({ targets: hit.c, y: hit.c.y - 8, duration: 160, yoyo: true })

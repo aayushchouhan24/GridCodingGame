@@ -40,10 +40,12 @@ export function createRng(seed) {
 // level (pools, traps, a notched wall, props). The added floor cannot be reached and every cell next to the
 // path stays blocked, so the puzzle is unchanged. `v` picks the variant; the last floor row stays clear for
 // the level's data, which the game lays out there.
-function roomy(rows, v) {
+function roomy(rows, v, need = 0) {
   if (rows.length !== 1) return rows
-  const s = rows[0], n = s.length, m = n + 4 <= SIZE - 2 && v % 3 ? 2 : 1, W = n + 2 * m
-  if (W > SIZE) return rows
+  const s = rows[0], n = s.length, m = n + 4 <= SIZE - 2 && v % 3 ? 2 : 1, w0 = n + 2 * m
+  if (w0 > SIZE) return rows
+  // the hall widens to hold one chest per data item, plus a cell each side
+  const W = Math.min(SIZE, Math.max(w0, need + 2)), pl = '#'.repeat(Math.floor((W - w0) / 2)), pr = '#'.repeat(Math.ceil((W - w0) / 2))
   const wall = '#'.repeat(m), side = '.'.padStart(m, '#'), row = f => Array.from({ length: W }, (_, i) => f(i)).join('')
   const ends = row(i => (i === 0 || i === W - 1 ? 'R' : '.'))
   const hall = [
@@ -52,13 +54,15 @@ function roomy(rows, v) {
     ['.'.repeat(W), row(i => ((i + v) % 4 === 1 && i > 0 && i < W - 1 ? 'T' : '.')), ends], // spike traps
     [ends, '.'.repeat(W), row(i => ((i + v) % 6 < 2 ? '#' : '.'))], // wall notches along the bottom
   ][v % 4]
-  return [wall + s + wall, side + '#'.repeat(n) + side.split('').reverse().join(''), ...hall]
+  return [pl + wall + s + wall + pr, pl + side + '#'.repeat(n) + side.split('').reverse().join('') + pr, ...hall]
 }
 
 export function setup(level, seed) {
   const rng = createRng(seed)
   const data = level.data ? level.data(rng) : {}
-  const rows = roomy(typeof level.map === 'function' ? level.map(data, rng) : level.map, level.index ?? 0)
+  // how many data items the game will lay out as chests (see Game.drawData)
+  const items = Object.values(data).map(v => (Array.isArray(v) ? v.length : typeof v === 'string' ? v.length : 0)).filter(k => k <= 16)
+  const rows = roomy(typeof level.map === 'function' ? level.map(data, rng) : level.map, level.index ?? 0, Math.max(0, ...items))
   const w = Math.max(...rows.map(r => r.length)), h = rows.length
   if (w > SIZE || h > SIZE) throw new Error(`Map of ${level.id} is ${w}x${h}, larger than ${SIZE}`)
   const ox = Math.floor((SIZE - w) / 2), oy = Math.floor((SIZE - h) / 2)
