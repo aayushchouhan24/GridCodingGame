@@ -22,7 +22,7 @@ let SALT = 0 // per level, so two levels with the same shape still get different
 const hash = (x, y) => ((x * 73856093) ^ (y * 19349663) ^ (SALT * 83492791)) >>> 0
 
 // frames in /dungeon/icons.png (Raven Fantasy Icons); item words show only their icon; numbers and other values show a small text tag
-const ICON = { key: 0, unlock: 0, unlocked: 0, coin: 1, gold: 2, rock: 3, stone: 4, leaf: 5, maple: 5, shell: 6, apple: 7, lemon: 8, flame: 9, comet: 10, sword: 11, potion: 12, book: 13, scroll: 14, skull: 15, bone: 16, fish: 17, carrot: 18, bread: 19, cheese: 20, pearl: 21, trophy: 22, lock: 23, locked: 23, chest: 23, blue: 25, green: 26, red: 27, orange: 28, purple: 30, white: 32, pink: 33, yellow: 35 }
+const ICON = { key: 0, unlock: 0, unlocked: 0, coin: 1, gold: 2, rock: 3, stone: 4, leaf: 5, maple: 5, shell: 6, apple: 7, lemon: 8, flame: 9, comet: 10, sword: 11, potion: 12, book: 13, scroll: 14, skull: 15, bone: 16, fish: 17, carrot: 18, bread: 19, cheese: 20, pearl: 21, trophy: 22, lock: 23, locked: 23, chest: 23, blue: 25, green: 26, red: 27, orange: 28, purple: 30, white: 32, black: 32, pink: 33, yellow: 35 }
 const ARROW = { left: 0, up: 90, right: 180, down: -90 } // frame 41 points left
 const iconOf = v => (ARROW[v] !== undefined ? 41 : ICON[v])
 
@@ -314,7 +314,7 @@ class Play extends Phaser.Scene {
       // hidden values ("?", "#k") start as a closed chest with no icon
       const icon = this.add.image(0, -12, "icons", 14).setScale(0.75)
       const t = this.add.text(0, -12, "", { fontFamily: "monospace", fontSize: "8px", fontStyle: "bold", color: "#ffe9a8", stroke: "#15141b", strokeThickness: 3 }).setOrigin(0.5).setResolution(8)
-      // both float gently above the chest
+      // the tag floats gently above the chest
       this.tweens.add({ targets: [icon, t], y: -15, duration: 900 + i * 70, yoyo: true, repeat: -1, ease: "Sine.inOut" })
       c.add([chest, icon, t])
       const it = { c, chest, icon, t, value: v }
@@ -327,10 +327,16 @@ class Play extends Phaser.Scene {
 
   // show a value as its icon, or as text when it has none
   label(it, v) {
-    const f = iconOf(v)
-    it.icon.setVisible(f !== undefined); it.t.setVisible(f === undefined)
-    if (f !== undefined) it.icon.setFrame(f).setAngle(ARROW[v] ?? 0)
-    else it.t.setText(String(v).slice(0, 6))
+    // "red:30" shows the red gem with 30 beside it
+    const [k, n] = String(v).split(":"), f = iconOf(k)
+    it.icon.setVisible(f !== undefined)
+    if (f !== undefined) {
+      it.icon.setFrame(f).setAngle(ARROW[k] ?? 0)
+      if (k === "black") it.icon.setTint(0x5a5a70)
+      it.t.setText(n ?? "").setFontSize(7).setVisible(!!n)
+      const w = n ? 13 + it.t.width : 0
+      it.icon.setX(n ? -w / 2 + 6 : 0); it.t.setX(n ? w / 2 - it.t.width / 2 - 1 : 0)
+    } else { it.t.setText(String(v).slice(0, 6)).setFontSize(8).setX(0).setVisible(true) }
   }
 
   async dataAction(a, tween) {

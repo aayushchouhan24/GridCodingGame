@@ -61,7 +61,7 @@ function roomy(rows, v, need = 0) {
 
 // What the game lays out as chests for a level's data (max 16): a hidden list (12 slices when long), else the
 // first list (objects shown as "Di:2"), else a short word's letters, else an object's entries, else the scalars.
-export const tag = v => (v && typeof v === 'object' ? Object.values(v).join(':') : String(v)).slice(0, 6)
+export const tag = v => (v && typeof v === 'object' ? Object.values(v).join(':') : String(v)).slice(0, 10)
 export function dataItems(data = {}) {
   const n = data.hidden?.length ?? 0
   if (n) return n > 16 ? Array.from({ length: 12 }, (_, k) => `#${Math.round((k * (n - 1)) / 11)}`) : data.hidden.map(() => '?')
