@@ -21,9 +21,10 @@ const HERO = 0 // knight; frame HERO + 14 is its second idle frame
 let SALT = 0 // per level, so two levels with the same shape still get different decor
 const hash = (x, y) => ((x * 73856093) ^ (y * 19349663) ^ (SALT * 83492791)) >>> 0
 
-// frames in /dungeon/icons.png (Raven Fantasy Icons); values with an icon show no text
+// frames in /dungeon/icons.png (Raven Fantasy Icons); no text on the board: a value with no icon gets a scroll
 const ICON = { key: 0, unlock: 0, unlocked: 0, coin: 1, gold: 2, rock: 3, stone: 4, leaf: 5, maple: 5, shell: 6, apple: 7, lemon: 8, flame: 9, comet: 10, sword: 11, potion: 12, book: 13, scroll: 14, skull: 15, bone: 16, fish: 17, carrot: 18, bread: 19, cheese: 20, pearl: 21, trophy: 22, lock: 23, locked: 23, chest: 23, blue: 25, green: 26, red: 27, orange: 28, purple: 30, white: 32, pink: 33, yellow: 35 }
-const ARROW = { right: "\u2192", left: "\u2190", up: "\u2191", down: "\u2193" }
+const ARROW = { left: 0, up: 90, right: 180, down: -90 } // frame 41 points left
+const iconOf = v => (ARROW[v] !== undefined ? 41 : ICON[v] ?? 14)
 
 class Play extends Phaser.Scene {
   constructor() { super("play") }
@@ -310,13 +311,10 @@ class Play extends Phaser.Scene {
       const c = this.add.container(x0 + step * (i + 0.5), y0)
       // a small chest with a dark tag above it showing the value
       const chest = this.add.sprite(0, 2, "chest", 0).setScale(0.7)
-      const f = ICON[v]
-      const t = this.add.text(0, -12, ARROW[v] ?? v, { fontFamily: "monospace", fontSize: "8px", fontStyle: "bold", color: "#ffe9a8" }).setOrigin(0.5).setResolution(8)
-      const tag = this.add.rectangle(0, -12, Math.max(10, t.width + 4), 10, 0x15141b, 0.85).setStrokeStyle(1, 0x3a3848)
-      const icon = f === undefined ? null : this.add.image(0, -12, "icons", f)
-      if (icon) { t.setVisible(false); tag.setVisible(false) }
-      c.add([chest, tag, t, ...(icon ? [icon] : [])])
-      this.items.push({ c, t, tag, chest, icon, value: v })
+      // hidden values ("?", "#k") start as a closed chest with no icon
+      const icon = this.add.image(0, -12, "icons", iconOf(v)).setAngle(ARROW[v] ?? 0).setVisible(!/^[?#]/.test(v))
+      c.add([chest, icon])
+      this.items.push({ c, chest, icon, value: v })
       add(c)
     })
   }
@@ -326,7 +324,8 @@ class Play extends Phaser.Scene {
     if (!items.length) return
     if (a.t === "peek") {
       const it = items[this.slotOf(a.i)]; if (!it) return
-      it.t.setText((items.length < (this.listLen ?? 0) ? `${a.i}:` : "") + String(a.value).slice(0, 6)).setColor("#7ee3ff"); it.tag.width = Math.max(10, it.t.width + 4)
+      const v = tag(a.value)
+      it.icon.setFrame(iconOf(v)).setAngle(ARROW[v] ?? 0).setVisible(true)
       await tween({ targets: it.c, y: it.c.y - 5, duration: 90, yoyo: true })
     } else if (a.t === "swap") {
       const p = items[this.slotOf(a.i)], q = items[this.slotOf(a.j)]; if (!p || !q || p === q) return
@@ -343,14 +342,14 @@ class Play extends Phaser.Scene {
           const it = i >= 0 ? left.splice(i, 1)[0] : left.shift()
           return tween({ targets: it.c, x: slots[k], duration: 300 })
         }))
-        items.forEach(it => { it.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b"); if (!a.ok) it.icon?.setTint(0xff6b6b) })
+        if (!a.ok) items.forEach(it => it.icon.setTint(0xff6b6b))
         return
       }
       let i = items.findIndex(it => it.value === tag(v) || it.value.startsWith(`${v}:`))
       if (i < 0 && Number.isInteger(v) && v >= 0 && v < Math.max(items.length, this.listLen ?? 0)) i = this.slotOf(v)
       const hit = items[i]
       if (!hit) { await tween({ targets: items.map(it => it.c), x: "+=2", duration: 50, yoyo: true, repeat: 2 }); return }
-      hit.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b"); if (!a.ok) hit.icon?.setTint(0xff6b6b)
+      if (!a.ok) hit.icon.setTint(0xff6b6b)
       hit.chest.play("chest_open")
       const ring = this.add.circle(hit.c.x, hit.c.y, 14, glow, 0.35)
       this.layer.add(ring)
