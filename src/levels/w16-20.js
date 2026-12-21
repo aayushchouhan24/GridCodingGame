@@ -184,7 +184,7 @@ Plain recursion would redo the same work again and again, and some levels here a
         hint: 'best[i] = cost[i] + min(best[i - 1], best[i - 2]). The answer is the smaller of the last two.',
       },
       {
-        name: 'Memoized Maze', goal: 'data.grid is 16 rows of "." and "#". Moving only right or down, submit how many routes lead from the top left to the bottom right.',
+        name: 'Memoized Maze', goal: 'This room is data.grid: "." floor, "#" crates. Moving only right or down, submit how many routes lead from the top left to the bottom right. Then walk one of them out through the gate.',
         data: r => {
           for (;;) {
             const grid = Array.from({ length: 16 }, (_, y) => Array.from({ length: 16 }, (_, x) => (x + y > 0 && x + y < 30 && r.chance(0.12)) ? '#' : '.').join(''))
@@ -192,12 +192,15 @@ Plain recursion would redo the same work again and again, and some levels here a
             if (ways > 1000) return { grid, ways }
           }
         },
-        map: GATE, answer: (d, v) => v === d.ways,
-        hint: 'routes[y][x] = routes[y - 1][x] + routes[y][x - 1] on open tiles, 0 on walls.',
+        // the grid is the room itself; the gate and exit sit past the bottom right corner
+        map: d => d.grid.map((row, y) => [...row].map((c, x) => (x + y === 0 ? 'P' : c === '#' ? 'R' : '.')).join('') + (y === d.grid.length - 1 ? 'GF' : '##')),
+        dataOnMap: true, answer: (d, v) => v === d.ways,
+        hint: 'routes[y][x] = routes[y - 1][x] + routes[y][x - 1] on open tiles, 0 on walls. To walk out, prefer right whenever the end can still be reached from there.',
       },
       {
-        name: 'Grid Optimization', goal: 'data.grid is 10 x 10 costs. Moving right or down, submit the cheapest total from top left to bottom right (both corners count).',
-        data: r => ({ grid: Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => r.int(1, 9))) }), map: GATE,
+        name: 'Grid Optimization', goal: 'Each tile holds a pile of coins: data.grid[y][x] is its cost. Moving right or down, submit the cheapest total from top left to bottom right (both corners count), then walk that path out through the gate.',
+        data: r => ({ grid: Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => r.int(1, 9))) }), dataOnMap: true,
+        map: d => d.grid.map((row, y) => row.map((v, x) => (x + y === 0 ? 'P' : String(v))).join('') + (y === 9 ? 'GF' : '##')),
         answer: (d, v) => {
           const g = d.grid, b = g.map(row => row.map(() => 0))
           g.forEach((row, y) => row.forEach((c, x) => { b[y][x] = c + (x || y ? Math.min(y ? b[y - 1][x] : Infinity, x ? b[y][x - 1] : Infinity) : 0) }))

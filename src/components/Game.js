@@ -287,6 +287,7 @@ class Play extends Phaser.Scene {
   // at most 16; nothing when there is no such floor. peek/swap/submit animate them during the replay.
   drawData(snap, add) {
     this.items = []; this.wiring = null
+    if (snap.dataOnMap) return // the level's map already is its data
     const d = snap.data ?? {}, n = d.hidden?.length ?? 0
     this.listLen = n
     // a long hidden list shows 12 chests, each standing for a slice; a peek lights the chest of its slice
