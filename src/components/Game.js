@@ -96,8 +96,8 @@ class Play extends Phaser.Scene {
         const walled = (snap.grid[y][x - 1] ?? "#") === "#" && (snap.grid[y][x + 1] ?? "#") === "#"
         const key = (c === "D" ? "door" : "gate") + (walled ? "" : "_side")
         add(this.add.sprite(X, Y, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key), x, y)
-        // the wall the door is set in: its brick cap always sits above it
-        if (walled) for (const i of [0, 1]) add(this.add.image(X - 8 + 16 * i, Y - 24, "walls", 70))
+        // the wall the door is set in: the same dark ledge on top as the walls beside it
+        if (walled) for (const i of [0, 1]) add(this.add.image(X - 8 + 16 * i, Y - 24, "walls", 53))
       }
       else if (c === "S") add(this.add.image(X, Y, "doors", snap.switches[`${x},${y}`] ? LEVER_ON : LEVER_OFF), x, y)
       else if (c === "T") add(this.add.container(X, Y, [["tipl", -8, -20], ["tipr", 8, -20], ["tl", -8, -4], ["tr", 8, -4], ["bl", -8, 12], ["br", 8, 12]].map(([k, dx, dy]) => this.add.sprite(dx, dy - 4, "traps", TRAP[k]).play(`spikes_${k}`))).setScale(0.65), x, y) // 48px of spikes squeezed inside the 32px cell
@@ -241,6 +241,7 @@ class Play extends Phaser.Scene {
     add(g)
     // Goal: a door set in the wall above it, else a treasure chest on it; either opens when the hero arrives
     this.exitDoor = voidFace(fx, fy - 1) ? add(this.add.sprite(px(fx), px(fy - 1), "walldoor", 0)) : this.add.sprite(px(fx), px(fy) - 4, "chest", 0).setDepth(4) // in front of the hero, who stands behind it
+    if (this.exitDoor.texture.key === "chest" && snap.start.y < fy) this.exitDoor.setAngle(180).setY(px(fy) + 4) // front faces a hero coming from above
     if (this.exitDoor.texture.key === "chest") this.extra.push(this.exitDoor)
     for (const [kind, X, Y, f] of deco) {
       if (kind === "prop") add(this.props(X, Y))
