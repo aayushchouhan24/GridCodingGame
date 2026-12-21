@@ -223,8 +223,19 @@ class Play extends Phaser.Scene {
     }
     // Shadow on the floor under a wall face, and very faint cell lines so steps are easy to count
     for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) if (open(x, y) && voidFace(x, y - 1)) g.fillStyle(0x000000, 0.25).fillRect(x * CELL, y * CELL, CELL, 4)
-    g.lineStyle(1, 0x000000, 0.05)
-    grid.forEach((row, y) => row.forEach((c, x) => { if (c !== "#") g.strokeRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1) }))
+    // Cell lines only where the hero can walk (decor floor has none): one thin light line per edge
+    const reach = new Set([`${snap.start.x},${snap.start.y}`]), todo = [[snap.start.x, snap.start.y]]
+    while (todo.length) {
+      const [x, y] = todo.pop()
+      for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (open(a, b) && !reach.has(`${a},${b}`)) { reach.add(`${a},${b}`); todo.push([a, b]) }
+    }
+    g.lineStyle(1, 0xffffff, 0.07)
+    for (const k of reach) {
+      const [x, y] = k.split(",").map(Number)
+      g.lineBetween(x * CELL, y * CELL + 0.5, x * CELL + CELL, y * CELL + 0.5).lineBetween(x * CELL + 0.5, y * CELL, x * CELL + 0.5, y * CELL + CELL)
+      if (!reach.has(`${x + 1},${y}`)) g.lineBetween(x * CELL + CELL - 0.5, y * CELL, x * CELL + CELL - 0.5, y * CELL + CELL)
+      if (!reach.has(`${x},${y + 1}`)) g.lineBetween(x * CELL, y * CELL + CELL - 0.5, x * CELL + CELL, y * CELL + CELL - 0.5)
+    }
     add(g)
     // Goal: a door set in the wall above it, else a treasure chest on it; either opens when the hero arrives
     this.exitDoor = voidFace(fx, fy - 1) ? add(this.add.sprite(px(fx), px(fy - 1), "walldoor", 0)) : this.add.sprite(px(fx), px(fy) + 8, "chest", 0).setDepth(4) // in front of the hero, who stands behind it
