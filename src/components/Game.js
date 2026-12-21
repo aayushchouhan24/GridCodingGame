@@ -1,6 +1,6 @@
 import Phaser from "phaser"
 import gameConfig from "./Config.js"
-import { lightGreen, dataItems, tag } from "../engine/world.js"
+import { lightGreen, dataItems, tag, isEdges } from "../engine/world.js"
 
 const { size, canvas, backgroundColor } = gameConfig
 // Each game cell is drawn as 2x2 dungeon tiles (32px), so walls get a real wall top and a 2-tile brick face
@@ -325,19 +325,23 @@ class Play extends Phaser.Scene {
       add(c)
     })
     // a graph ({ A: ["B", "C"], ... }) links its chests with glowing magic threads, sparks running along them
-    const graph = Object.values(d).find(o => o && typeof o === "object" && !Array.isArray(o) && Object.values(o).every(e => Array.isArray(e) && e.every(n => n in o)))
-    if (graph) {
-      const keys = Object.keys(graph), done = new Set()
+    // graph links as [a, b, cost?]: from an adjacency object or a road list
+    const adj = Object.values(d).find(o => o && typeof o === "object" && !Array.isArray(o) && Object.values(o).every(e => Array.isArray(e) && e.every(n => n in o)))
+    const roads = Object.values(d).find(isEdges)
+    const links = adj ? Object.entries(adj).flatMap(([a, bs]) => bs.map(b => [a, b])) : roads
+    if (links) {
+      const keys = adj ? Object.keys(adj) : vals, done = new Set()
       // normal blending so crossings don't pile up into bright blobs
       const glow = this.add.graphics(), core = this.add.graphics()
       glow.lineStyle(1.5, 0x3fa9ff, 0.22); core.lineStyle(0.5, 0xbff0ff, 0.9)
-      for (const a of keys) for (const b of graph[a]) {
+      for (const [a, b, cost] of links) {
         const i = keys.indexOf(a), j = keys.indexOf(b), id = [i, j].sort().join()
         if (i === j || done.has(id)) continue
         done.add(id)
         const xa = x0 + step * (i + 0.5), xb = x0 + step * (j + 0.5), top = y0 - 17
         const curve = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(xa, top), new Phaser.Math.Vector2((xa + xb) / 2, top - 4 - 9 * Math.abs(i - j)), new Phaser.Math.Vector2(xb, top))
         curve.draw(glow, 24); curve.draw(core, 24)
+        if (cost !== undefined) { const m = curve.getPoint(0.5); add(this.add.text(m.x, m.y - 1, String(cost), { fontFamily: "monospace", fontSize: "6px", fontStyle: "bold", color: "#bff0ff", stroke: "#0b2a4a", strokeThickness: 2 }).setOrigin(0.5, 1).setResolution(8).setDepth(6)) }
         const spark = this.add.circle(xa, top, 1, 0xe6fbff).setBlendMode(Phaser.BlendModes.ADD)
         const p = { t: 0 }
         this.tweens.add({ targets: p, t: 1, duration: 1400 + 300 * Math.abs(i - j), delay: done.size * 220, repeat: -1, yoyo: true, ease: "Sine.inOut", onUpdate: () => { const v = curve.getPoint(p.t); spark.setPosition(v.x, v.y) } })

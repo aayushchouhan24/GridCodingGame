@@ -50,7 +50,7 @@ function roomy(rows, v, need = 0) {
   const ends = row(i => (i === 0 || i === W - 1 ? 'R' : '.'))
   const hall = [
     ['.'.repeat(W), ends],
-    ['.'.repeat(W), row(i => (i > 0 && i < W - 1 && (i + v) % 5 < 2 ? '#' : '.')), ends], // small pools
+    ['.'.repeat(W), row(i => (i > 0 && i < W - 1 && ((i + v) % 5 === 0 ? i < W - 2 : (i + v) % 5 === 1 && i > 1) ? '#' : '.')), ends], // small pools, two wide
     ['.'.repeat(W), row(i => ((i + v) % 4 === 1 && i > 0 && i < W - 1 ? 'T' : '.')), ends], // spike traps
     ['.'.repeat(W), row(i => (i > 0 && i < W - 1 && (i + v) % 3 === 0 ? 'R' : '.')), ends], // a row of crates
     ['.'.repeat(W), row(i => (i > 1 && i < W - 2 && i % 2 === 0 ? 'R' : '.')), row(i => (i < 2 || i > W - 3 ? '.' : '#')), '.'.repeat(W)], // storeroom: crates, then a long pool
@@ -64,11 +64,15 @@ function roomy(rows, v, need = 0) {
 
 // What the game lays out as chests for a level's data (max 16): a hidden list (12 slices when long), else the
 // first list (objects shown as "Di:2"), else a short word's letters, else an object's entries, else the scalars.
+// [[from, to, cost], ...] with string room names
+export const isEdges = v => Array.isArray(v) && v.length > 0 && v.every(e => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'string')
 export const tag = v => (v && typeof v === 'object' ? Object.values(v).join(':') : String(v)).slice(0, 10)
 export function dataItems(data = {}) {
   const n = data.hidden?.length ?? 0
   if (n) return n > 16 ? Array.from({ length: 12 }, (_, k) => `#${Math.round((k * (n - 1)) / 11)}`) : data.hidden.map(() => '?')
   const vals = Object.entries(data).filter(([k]) => k !== 'energy')
+  const edges = vals.find(([, v]) => isEdges(v))
+  if (edges) return [...new Set(edges[1].flatMap(([a, b]) => [a, b]))].sort() // a road list shows its rooms
   const list = vals.find(([, v]) => Array.isArray(v) && v.length && v.length <= 16)
   if (list) return list[1].map(tag)
   const word = vals.find(([, v]) => typeof v === 'string' && v.length > 1 && v.length <= 12)
