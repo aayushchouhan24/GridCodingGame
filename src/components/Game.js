@@ -101,7 +101,7 @@ class Play extends Phaser.Scene {
         // side-on: top cap fixed to the base of the wall above, bottom cap standing on the floor before the rim
         add(walled ? o : o.setOrigin(0.5, 0).setPosition(X, Y - 16).setScale(0.85), x, y)
         // the wall the door is set in: the same dark ledge on top as the walls beside it
-        if (walled) for (const i of [0, 1]) add(this.add.image(X - 8 + 16 * i, Y - 24, "walls", 53))
+        if (walled && (snap.grid[y - 1]?.[x] ?? "#") !== "#") for (const i of [0, 1]) add(this.add.image(X - 8 + 16 * i, Y - 24, "walls", 53))
       }
       else if (c === "S") add(this.add.image(X, Y, "doors", snap.switches[`${x},${y}`] ? LEVER_ON : LEVER_OFF), x, y)
       else if (c === "T") add(this.add.container(X, Y, [["tipl", -8, -20], ["tipr", 8, -20], ["tl", -8, -4], ["tr", 8, -4], ["bl", -8, 12], ["br", 8, 12]].map(([k, dx, dy]) => this.add.sprite(dx, dy - 4, "traps", TRAP[k]).play(`spikes_${k}`))).setScale(0.65), x, y) // 48px of spikes squeezed inside the 32px cell
@@ -276,13 +276,13 @@ class Play extends Phaser.Scene {
   }
 
   // The level's data on screen: one labelled crate per list item (or letter), on floor the hero cannot reach,
-  // or as plaques along the top wall if there is none. peek/swap/submit animate them during the replay.
+  // at most 16; nothing when there is no such floor. peek/swap/submit animate them during the replay.
   drawData(snap, add) {
     this.items = []
     const d = snap.data ?? {}, label = v => (typeof v === "string" ? v : JSON.stringify(v) ?? "").slice(0, 6)
     const list = Object.values(d).find(v => Array.isArray(v) && v.length && v.length <= 16 && v.every(e => e === null || typeof e !== "object"))
     const word = Object.values(d).find(v => typeof v === "string" && v.length > 1 && v.length <= 12)
-    const vals = d.hidden ? d.hidden.map(() => "?") : list ?? word?.split("")
+    const vals = d.hidden?.length <= 16 ? d.hidden.map(() => "?") : d.hidden ? null : list ?? word?.split("")
     if (!vals) return
     const g = snap.grid, open = (x, y) => (g[y]?.[x] ?? "#") !== "#"
     const reach = new Set([`${snap.start.x},${snap.start.y}`]), todo = [[snap.start.x, snap.start.y]]
@@ -297,15 +297,14 @@ class Play extends Phaser.Scene {
       if (run * 2 >= vals.length && (!best || run > best.run)) best = { x: x - run, y, run }
       run = 0
     }
-    const plaque = !best, step = best ? Math.min(CELL, (best.run * CELL) / vals.length) : Math.min(CELL, (snap.w * CELL) / vals.length)
-    const x0 = best ? best.x * CELL + (best.run * CELL - step * vals.length) / 2 : snap.ox * CELL + (snap.w * CELL - step * vals.length) / 2
-    const y0 = best ? px(best.y) : snap.oy * CELL - 20
+    if (!best) return // no spare floor: show nothing rather than clutter the walls
+    const step = Math.min(CELL, (best.run * CELL) / vals.length)
+    const x0 = best.x * CELL + (best.run * CELL - step * vals.length) / 2, y0 = px(best.y)
     vals.forEach((v, i) => {
       const c = this.add.container(x0 + step * (i + 0.5), y0)
-      if (!plaque) c.add(this.add.image(0, 4, "props", 4).setScale(step < CELL ? 0.55 : 0.8))
-      else c.add(this.add.rectangle(0, -2, step - 2, 12, 0x1b1a22).setStrokeStyle(1, 0x6d6a85))
-      const t = this.add.text(0, plaque ? -2 : -9, label(v), { fontFamily: "monospace", fontSize: "8px", color: "#ffe9a8", stroke: "#000", strokeThickness: 2 }).setOrigin(0.5).setResolution(6)
-      c.add([t, this.add.text(0, plaque ? 8 : 13, String(i), { fontFamily: "monospace", fontSize: "6px", color: "#9a97b5" }).setOrigin(0.5).setResolution(6)])
+      c.add(this.add.image(0, 4, "props", 4).setScale(step < CELL ? 0.55 : 0.8))
+      const t = this.add.text(0, -9, label(v), { fontFamily: "monospace", fontSize: "8px", color: "#ffe9a8", stroke: "#000", strokeThickness: 2 }).setOrigin(0.5).setResolution(6)
+      c.add([t, this.add.text(0, 13, String(i), { fontFamily: "monospace", fontSize: "6px", color: "#9a97b5" }).setOrigin(0.5).setResolution(6)])
       this.items.push({ c, t, value: label(v) })
       add(c)
     })
