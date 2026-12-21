@@ -32,7 +32,6 @@ class Play extends Phaser.Scene {
     sheet("coin", "coin"); sheet("flag", "flag"); sheet("flask", "flask")
     this.load.spritesheet("door", "/dungeon/door.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("gate", "/dungeon/gate.png", { frameWidth: 32, frameHeight: 32 })
-    this.load.spritesheet("spikegate", "/dungeon/spikegate.png", { frameWidth: 32, frameHeight: 48 })
     this.load.spritesheet("props", "/dungeon/props.png", { frameWidth: 16, frameHeight: 32 })
     this.load.spritesheet("candles", "/dungeon/candles.png", { frameWidth: 32, frameHeight: 32 })
     this.load.spritesheet("exit", "/dungeon/exit.png", { frameWidth: 32, frameHeight: 48 })
@@ -61,7 +60,7 @@ class Play extends Phaser.Scene {
     // Trap holes in the floor; the spikes pop up and sink back, like the tileset demo
     const pop = [...Array(16).fill(0), 1, 2, 3, 4, 4, 4, 3, 2, 1] // mostly holes, a short burst of spikes
     for (const [k, base] of Object.entries(TRAP)) anim(`spikes_${k}`, "traps", pop.map(i => base + 78 * i), 8)
-    for (const k of ["door", "gate", "spikegate"]) {
+    for (const k of ["door", "gate", "door_side", "gate_side"]) {
       anim(`${k}_open`, k, [0, 1, 2, 3, 4], 14, 0)
       anim(`${k}_close`, k, [4, 3, 2, 1, 0], 14, 0)
     }
@@ -93,11 +92,10 @@ class Play extends Phaser.Scene {
       }
       else if (c === "K") add(this.add.image(X, Y, "objects", KEY), x, y)
       else if (c === "D" || c === "G") {
-        // A front door only fits between walls; anywhere else the barrier is floor spikes that sink
+        // A front door only fits between walls on its left and right; anywhere else it is seen side-on
         const walled = (snap.grid[y][x - 1] ?? "#") === "#" && (snap.grid[y][x + 1] ?? "#") === "#"
-        const key = !walled ? "spikegate" : c === "D" ? "door" : "gate"
-        const o = this.add.sprite(X, Y, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key)
-        add(key === "spikegate" ? o.setOrigin(0.5, 2 / 3) : o, x, y)
+        const key = (c === "D" ? "door" : "gate") + (walled ? "" : "_side")
+        add(this.add.sprite(X, Y, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key), x, y)
       }
       else if (c === "S") add(this.add.image(X, Y, "doors", snap.switches[`${x},${y}`] ? LEVER_ON : LEVER_OFF), x, y)
       else if (c === "T") add(this.add.container(X, Y, [["tipl", -8, -20], ["tipr", 8, -20], ["tl", -8, -4], ["tr", 8, -4], ["bl", -8, 12], ["br", 8, 12]].map(([k, dx, dy]) => this.add.sprite(dx, dy, "traps", TRAP[k]).play(`spikes_${k}`))), x, y)
