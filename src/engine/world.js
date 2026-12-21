@@ -56,7 +56,10 @@ function roomy(rows, v, need = 0) {
     ['.'.repeat(W), row(i => (i > 1 && i < W - 2 && i % 2 === 0 ? 'R' : '.')), row(i => (i < 2 || i > W - 3 ? '.' : '#')), '.'.repeat(W)], // storeroom: crates, then a long pool
     ['.'.repeat(W), row(i => (i === 1 || i === W - 2 ? 'R' : (i + v) % 5 === 2 ? 'T' : '.')), ends], // crates and traps
   ][v % 6]
-  return [pl + wall + s + wall + pr, pl + side + '#'.repeat(n) + side.split('').reverse().join('') + pr, ...hall]
+  // vary by level: the divider under the path is water or a crate fence, and half the halls sit above the path
+  const fence = Math.floor(v / 2) % 3 === 1 ? 'R' : '#'
+  const out = [pl + wall + s + wall + pr, pl + side + fence.repeat(n) + side.split('').reverse().join('') + pr, ...hall]
+  return Math.floor(v / 6) % 2 ? out.reverse() : out
 }
 
 // What the game lays out as chests for a level's data (max 16): a hidden list (12 slices when long), else the

@@ -312,10 +312,11 @@ class Play extends Phaser.Scene {
       // a small chest with a dark tag above it showing the value
       const chest = this.add.sprite(0, 2, "chest", 0).setScale(0.7)
       // hidden values ("?", "#k") start as a closed chest with no icon
-      const icon = this.add.image(0, -12, "icons", 14).setScale(0.75)
-      const t = this.add.text(0, -12, "", { fontFamily: "monospace", fontSize: "8px", fontStyle: "bold", color: "#ffe9a8", stroke: "#15141b", strokeThickness: 3 }).setOrigin(0.5).setResolution(8)
+      // the chest art sits low in its frame, so the tag goes just above it
+      const icon = this.add.image(0, -6, "icons", 14).setScale(0.75)
+      const t = this.add.text(0, -6, "", { fontFamily: "monospace", fontSize: "8px", fontStyle: "bold", color: "#ffe9a8", stroke: "#15141b", strokeThickness: 3 }).setOrigin(0.5).setResolution(8)
       // the tag floats gently above the chest
-      this.tweens.add({ targets: [icon, t], y: -15, duration: 900 + i * 70, yoyo: true, repeat: -1, ease: "Sine.inOut" })
+      this.tweens.add({ targets: [icon, t], y: -9, duration: 900 + i * 70, yoyo: true, repeat: -1, ease: "Sine.inOut" })
       c.add([chest, icon, t])
       const it = { c, chest, icon, t, value: v }
       if (!/^[?#]/.test(v)) this.label(it, v)
@@ -323,6 +324,29 @@ class Play extends Phaser.Scene {
       this.items.push(it)
       add(c)
     })
+    // a graph ({ A: ["B", "C"], ... }) links its chests with glowing magic threads, sparks running along them
+    const graph = Object.values(d).find(o => o && typeof o === "object" && !Array.isArray(o) && Object.values(o).every(e => Array.isArray(e) && e.every(n => n in o)))
+    if (graph) {
+      const keys = Object.keys(graph), done = new Set()
+      const glow = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD), core = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD)
+      glow.lineStyle(4, 0x3fa9ff, 0.18); core.lineStyle(1, 0x9fe6ff, 0.8)
+      for (const a of keys) for (const b of graph[a]) {
+        const i = keys.indexOf(a), j = keys.indexOf(b), id = [i, j].sort().join()
+        if (i === j || done.has(id)) continue
+        done.add(id)
+        const xa = x0 + step * (i + 0.5), xb = x0 + step * (j + 0.5), top = y0 - 12
+        const curve = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(xa, top), new Phaser.Math.Vector2((xa + xb) / 2, top - 7 * Math.abs(i - j)), new Phaser.Math.Vector2(xb, top))
+        curve.draw(glow, 24); curve.draw(core, 24)
+        const spark = this.add.circle(xa, top, 1.5, 0xe6fbff).setBlendMode(Phaser.BlendModes.ADD)
+        const p = { t: 0 }
+        this.tweens.add({ targets: p, t: 1, duration: 1400 + 300 * Math.abs(i - j), delay: done.size * 220, repeat: -1, yoyo: true, ease: "Sine.inOut", onUpdate: () => { const v = curve.getPoint(p.t); spark.setPosition(v.x, v.y) } })
+        add(spark.setDepth(5))
+      }
+      add(glow.setDepth(3)); add(core.setDepth(4))
+      this.tweens.add({ targets: glow, alpha: 0.5, duration: 1100, yoyo: true, repeat: -1, ease: "Sine.inOut" })
+      // node letters glow like runes
+      for (const it of this.items) it.t.setColor("#bff0ff").setStroke("#0b2a4a", 3).setShadow(0, 0, "#3fa9ff", 6, true, true)
+    }
   }
 
   // show a value as its icon, or as text when it has none
