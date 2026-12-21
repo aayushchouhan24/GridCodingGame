@@ -52,8 +52,8 @@ function roomy(rows, v, need = 0) {
     ['.'.repeat(W), ends],
     ['.'.repeat(W), row(i => (i > 0 && i < W - 1 && (i + v) % 5 < 2 ? '#' : '.')), ends], // small pools
     ['.'.repeat(W), row(i => ((i + v) % 4 === 1 && i > 0 && i < W - 1 ? 'T' : '.')), ends], // spike traps
-    [ends, '.'.repeat(W), row(i => ((i + v) % 6 < 2 ? '#' : '.'))], // wall notches along the bottom
-    ['.'.repeat(W), row(i => (i > 1 && i < W - 2 && i % 2 === 0 ? 'R' : '.')), row(i => (i === 0 || i === W - 1 ? '.' : '#'))], // storeroom: crates, then a long pool
+    ['.'.repeat(W), row(i => (i > 0 && i < W - 1 && (i + v) % 3 === 0 ? 'R' : '.')), ends], // a row of crates
+    ['.'.repeat(W), row(i => (i > 1 && i < W - 2 && i % 2 === 0 ? 'R' : '.')), row(i => (i < 2 || i > W - 3 ? '.' : '#')), '.'.repeat(W)], // storeroom: crates, then a long pool
     ['.'.repeat(W), row(i => (i === 1 || i === W - 2 ? 'R' : (i + v) % 5 === 2 ? 'T' : '.')), ends], // crates and traps
   ][v % 6]
   return [pl + wall + s + wall + pr, pl + side + '#'.repeat(n) + side.split('').reverse().join('') + pr, ...hall]
@@ -71,7 +71,7 @@ export function dataItems(data = {}) {
   const word = vals.find(([, v]) => typeof v === 'string' && v.length > 1 && v.length <= 12)
   if (word) return word[1].split('')
   const obj = vals.find(([, v]) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 16)
-  if (obj) return Object.entries(obj[1]).map(([k, v]) => tag(`${k}:${typeof v === 'object' ? JSON.stringify(v) : v}`))
+  if (obj) return Object.entries(obj[1]).map(([k, v]) => tag(v && typeof v === 'object' ? k : `${k}:${v}`)) // nested values (graph edges) show just the key
   const scalars = vals.filter(([, v]) => v !== null && typeof v !== 'object').slice(0, 16)
   return scalars.length ? scalars.map(([k, v]) => tag(`${k}:${v}`)) : null
 }
