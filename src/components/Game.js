@@ -305,6 +305,9 @@ class Play extends Phaser.Scene {
       run = 0
     }
     if (!best) return // no spare floor: show nothing rather than clutter the walls
+    // [start, end] pairs draw as glowing bars on a time line instead of chests
+    const spans = Object.values(d).find(v => Array.isArray(v) && v.length > 1 && v.every(e => Array.isArray(e) && e.length === 2 && e.every(Number.isFinite) && e[0] <= e[1]))
+    if (spans) return this.drawSpans(spans, best, add)
     const step = Math.min(CELL, (best.run * CELL) / vals.length)
     const x0 = best.x * CELL + (best.run * CELL - step * vals.length) / 2, y0 = px(best.y)
     vals.forEach((v, i) => {
@@ -360,6 +363,32 @@ class Play extends Phaser.Scene {
   }
 
   // show a value as its icon, or as text when it has none
+  drawSpans(spans, best, add) {
+    const lo = Math.min(...spans.map(e => e[0])), hi = Math.max(...spans.map(e => e[1]))
+    const xa = best.x * CELL + 10, xb = (best.x + best.run) * CELL - 10, X = t => xa + ((t - lo) / (hi - lo || 1)) * (xb - xa)
+    const gap = 5, axis = px(best.y) + 4, top = axis - 6 - spans.length * gap
+    for (const p of this.layer.list) if (p.list?.[0]?.texture?.key === "props" && p.x > xa - 20 && p.x < xb + 20 && p.y < axis + 8 && p.y > top - 20) p.setVisible(false)
+    const g = this.add.graphics()
+    // the time axis with a tick and number every few units
+    g.lineStyle(0.5, 0xbff0ff, 0.6).lineBetween(xa, axis, xb, axis)
+    const every = Math.max(1, Math.ceil((hi - lo) / 8))
+    for (let t = lo; t <= hi; t += every) {
+      g.lineBetween(X(t), axis - 1.5, X(t), axis + 1.5)
+      add(this.add.text(X(t), axis + 2, String(t), { fontFamily: "monospace", fontSize: "6px", color: "#bff0ff", stroke: "#15141b", strokeThickness: 2 }).setOrigin(0.5, 0).setResolution(8).setDepth(6))
+    }
+    add(g.setDepth(4))
+    const colors = [0x3fa9ff, 0x9b6bff, 0x4fd9a0, 0xffc857, 0xff7aa8]
+    spans.forEach(([a, b], i) => {
+      const y = top + i * gap, c = colors[i % colors.length]
+      const bar = this.add.rectangle(X(a), y, Math.max(2, X(b) - X(a)), 3, c, 0.9).setOrigin(0, 0.5).setStrokeStyle(0.5, 0xffffff, 0.5)
+      const glow = this.add.rectangle(X(a) - 1, y, Math.max(2, X(b) - X(a)) + 2, 5, c, 0.25).setOrigin(0, 0.5).setBlendMode(Phaser.BlendModes.ADD)
+      add(glow.setDepth(4)); add(bar.setDepth(5))
+      // bars shimmer in one after another
+      bar.setScale(0, 1); glow.setAlpha(0)
+      this.tweens.add({ targets: bar, scaleX: 1, duration: 400, delay: i * 90, ease: "Cubic.out" })
+      this.tweens.add({ targets: glow, alpha: { from: 0.15, to: 0.45 }, duration: 900, delay: i * 90, yoyo: true, repeat: -1, ease: "Sine.inOut" })
+    })
+  }
   label(it, v) {
     // "red:30" shows the red gem with 30 beside it
     const [k, n] = String(v).split(":"), f = iconOf(k)
