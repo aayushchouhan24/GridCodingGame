@@ -58,7 +58,9 @@ function roomy(rows, v, need = 0, open = false) {
   ][v % 6]
   // vary by level: the divider under the path is water or a crate fence, and half the halls sit above the path
   const fence = open ? '.' : Math.floor(v / 2) % 3 === 1 ? 'R' : '#'
-  const out = [pl + wall + s + wall + pr, pl + side + fence.repeat(n) + side.split('').reverse().join('') + pr, ...hall]
+  // an open hall joins the path only before the gate, so the gate still seals the way out
+  const under = open ? [...s].map((c, i) => (i < s.indexOf('G') ? '.' : '#')).join('') + '#'.repeat(m) : fence.repeat(n) + side.split('').reverse().join('')
+  const out = [pl + wall + s + wall + pr, pl + side + under + pr, ...hall]
   return Math.floor(v / 6) % 2 ? out.reverse() : out
 }
 
