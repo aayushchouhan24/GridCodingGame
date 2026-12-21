@@ -24,6 +24,10 @@ const hash = (x, y) => ((x * 73856093) ^ (y * 19349663) ^ (SALT * 83492791)) >>>
 // frames in /dungeon/icons.png (Raven Fantasy Icons); item words show only their icon; numbers and other values show a small text tag
 const ICON = { key: 0, unlock: 0, unlocked: 0, coin: 1, gold: 2, rock: 3, stone: 4, leaf: 5, maple: 5, shell: 6, apple: 7, lemon: 8, flame: 9, comet: 10, sword: 11, potion: 12, book: 13, scroll: 14, skull: 15, bone: 16, fish: 17, carrot: 18, bread: 19, cheese: 20, pearl: 21, trophy: 22, lock: 23, locked: 23, chest: 23, blue: 25, green: 26, red: 27, orange: 28, purple: 30, white: 32, black: 32, pink: 33, yellow: 35 }
 const ARROW = { left: 0, up: 90, right: 180, down: -90 } // frame 41 points left
+// true/false and on/off show the lever (doors sheet); "toggle" flips it back and forth
+const LEVER = { true: LEVER_ON, on: LEVER_ON, false: LEVER_OFF, off: LEVER_OFF, toggle: LEVER_OFF }
+// loot for item lists ({ w, v }): sword, potion, book, scroll, skull, bone, fish, carrot, bread, cheese, pearl, trophy
+const LOOT = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 2, 1]
 const iconOf = v => (ARROW[v] !== undefined ? 41 : ICON[v])
 
 class Play extends Phaser.Scene {
@@ -113,12 +117,10 @@ class Play extends Phaser.Scene {
       else if (c === "T") add(this.add.container(X, Y, [["tipl", -8, -20], ["tipr", 8, -20], ["tl", -8, -4], ["tr", 8, -4], ["bl", -8, 12], ["br", 8, 12]].map(([k, dx, dy]) => this.add.sprite(dx, dy - 4, "traps", TRAP[k]).play(`spikes_${k}`))).setScale(0.65), x, y) // 48px of spikes squeezed inside the 32px cell
       else if (c === "E") add(this.add.sprite(X, Y, "flask").play("flask"), x, y)
       else if (c === "L") {
-        // A fire grate: burning = red light (blocked), out = green light (go)
-        const base = this.add.graphics().fillStyle(0x2a2833).fillRect(X - 7, Y + 2, 14, 8).lineStyle(1, 0x6d6a85).strokeRect(X - 6.5, Y + 2.5, 13, 7)
-        const flame = this.add.sprite(X, Y - 2, "brazier").play("brazier")
-        const ready = this.add.circle(X, Y + 6, 2, 0x4fd97a)
-        add(base); add(flame); add(ready, x, y)
-        this.lights.push({ x, flame, ready })
+        // A spike gate: spikes up = red (blocked), sunk into the floor = green (go)
+        const parts = [["tipl", -8, -20], ["tipr", 8, -20], ["tl", -8, -4], ["tr", 8, -4], ["bl", -8, 12], ["br", 8, 12]].map(([k, dx, dy]) => this.add.sprite(dx, dy - 4, "traps", TRAP[k]).setData("base", TRAP[k]))
+        add(this.add.container(X, Y, parts).setScale(0.65), x, y)
+        this.lights.push({ x, parts })
       }
     }))
     this.drawData(snap, add)
@@ -284,7 +286,7 @@ class Play extends Phaser.Scene {
   // The level's data on screen: one labelled crate per list item (or letter), on floor the hero cannot reach,
   // at most 16; nothing when there is no such floor. peek/swap/submit animate them during the replay.
   drawData(snap, add) {
-    this.items = []
+    this.items = []; this.wiring = null
     const d = snap.data ?? {}, n = d.hidden?.length ?? 0
     this.listLen = n
     // a long hidden list shows 12 chests, each standing for a slice; a peek lights the chest of its slice
@@ -299,15 +301,21 @@ class Play extends Phaser.Scene {
     }
     // longest run of free floor, lowest row first
     let best = null
+    const runs = []
     for (let y = g.length - 1; y >= 0; y--) for (let x = 0, run = 0; x <= g[y].length; x++) {
       if (x < g[y].length && g[y][x] === "." && !reach.has(`${x},${y}`)) { run++; continue }
+      if (run >= 4) runs.push({ x: x - run, y, run })
       if (run >= vals.length && (!best || run > best.run)) best = { x: x - run, y, run }
       run = 0
     }
+    const mat = Object.values(d).find(v => Array.isArray(v) && v.length >= 4 && v.every(r => r.length === v[0].length && ((typeof r === "string" && /^[.#]+$/.test(r)) || (Array.isArray(r) && r.every(Number.isFinite)))))
+    if (mat) return this.drawMatrix(mat, runs, add, (x, y) => (g[y]?.[x] ?? "#") !== "#" && !reach.has(`${x},${y}`))
     if (!best) return // no spare floor: show nothing rather than clutter the walls
     // [start, end] pairs draw as glowing bars on a time line instead of chests
     const spans = Object.values(d).find(v => Array.isArray(v) && v.length > 1 && v.every(e => Array.isArray(e) && e.length === 2 && e.every(Number.isFinite) && e[0] <= e[1]))
     if (spans) return this.drawSpans(spans, best, add)
+    // a grid of "."/"#" rows or of numbers draws as a glowing mini map; switch wiring as levers and lamps
+    if (Array.isArray(d.wiring)) return this.drawWiring(d.wiring, best, add)
     const step = Math.min(CELL, (best.run * CELL) / vals.length)
     const x0 = best.x * CELL + (best.run * CELL - step * vals.length) / 2, y0 = px(best.y)
     vals.forEach((v, i) => {
@@ -322,7 +330,14 @@ class Play extends Phaser.Scene {
       this.tweens.add({ targets: [icon, t], y: -9, duration: 900 + i * 70, yoyo: true, repeat: -1, ease: "Sine.inOut" })
       c.add([chest, icon, t])
       const it = { c, chest, icon, t, value: v }
-      if (!/^[?#]/.test(v)) this.label(it, v)
+      const loot = d.items?.[i]
+      if (loot && Number.isFinite(loot.w) && Number.isFinite(loot.v)) {
+        // a knapsack item: loot icon, its weight in grey and value in gold
+        icon.setFrame(LOOT[i % LOOT.length]).setY(-14)
+        t.setText(`${loot.w}kg`).setFontSize(6).setColor("#c9c6d8").setPosition(-5, -4)
+        c.add(this.add.text(6, -4, String(loot.v), { fontFamily: "monospace", fontSize: "6px", fontStyle: "bold", color: "#ffd75e", stroke: "#15141b", strokeThickness: 2 }).setOrigin(0.5).setResolution(8))
+        this.tweens.killTweensOf([icon, t]); this.tweens.add({ targets: icon, y: -17, duration: 900 + i * 70, yoyo: true, repeat: -1, ease: "Sine.inOut" })
+      } else if (!/^[?#]/.test(v)) this.label(it, v)
       else { icon.setVisible(false); t.setVisible(false) }
       this.items.push(it)
       add(c)
@@ -330,9 +345,10 @@ class Play extends Phaser.Scene {
     // keep the space above the chests clear of props
     for (const p of this.layer.list) if (p.list?.[0]?.texture?.key === "props" && p.x > x0 - 8 && p.x < x0 + step * vals.length + 8 && p.y < y0 && p.y > y0 - 48) p.setVisible(false)
     // a numeric target floats above the row as a coin with its value
-    if (Number.isFinite(d.target) && !hasLinks()) {
+    const goalNum = Number.isFinite(d.target) ? [ICON.coin, String(d.target)] : Number.isFinite(d.capacity) ? [ICON.chest, `${d.capacity}kg`] : null
+    if (goalNum && !hasLinks()) {
       const cx = x0 + (step * vals.length) / 2, cy = y0 - 26
-      const coin = this.add.image(cx - 6, cy, "icons", ICON.coin).setScale(0.8), t = this.add.text(cx + 3, cy, String(d.target), { fontFamily: "monospace", fontSize: "8px", fontStyle: "bold", color: "#ffe9a8", stroke: "#15141b", strokeThickness: 3 }).setOrigin(0, 0.5).setResolution(8)
+      const coin = this.add.image(cx - 6, cy, "icons", goalNum[0]).setScale(0.8), t = this.add.text(cx + 3, cy, goalNum[1], { fontFamily: "monospace", fontSize: "8px", fontStyle: "bold", color: "#ffe9a8", stroke: "#15141b", strokeThickness: 3 }).setOrigin(0, 0.5).setResolution(8)
       add(coin.setDepth(6)); add(t.setDepth(6))
       this.tweens.add({ targets: [coin, t], y: cy - 3, duration: 1000, yoyo: true, repeat: -1, ease: "Sine.inOut" })
     }
@@ -373,6 +389,59 @@ class Play extends Phaser.Scene {
   }
 
   // show a value as its icon, or as text when it has none
+  clearProps(xa, xb, ya, yb) {
+    for (const p of this.layer.list) if (p.list?.[0]?.texture?.key === "props" && p.x > xa && p.x < xb && p.y > ya && p.y < yb) p.setVisible(false)
+  }
+  drawMatrix(m, runs, add, free) {
+    // pick the free floor area (a row run grown up and down) where the map can be drawn biggest
+    const rows = m.length, cols = m[0].length
+    let fit = null
+    for (const run of runs) {
+      const mx = run.x + (run.run >> 1)
+      let ylo = run.y, yhi = run.y
+      while (free(mx, ylo - 1)) ylo--
+      while (free(mx, yhi + 1)) yhi++
+      const cs = Math.min(6, (run.run * CELL - 16) / cols, ((yhi - ylo + 1) * CELL - 8) / rows)
+      if (!fit || cs > fit.cs) fit = { cs, best: run, ylo, yhi }
+    }
+    if (!fit) return
+    const { cs, best, ylo, yhi } = fit, w = cs * cols, h = cs * rows
+    const left = best.x * CELL + (best.run * CELL - w) / 2, top = ylo * CELL + ((yhi - ylo + 1) * CELL - h) / 2, bottom = top + h
+    this.clearProps(left - 20, left + w + 20, top - 20, bottom + 8)
+    const nums = typeof m[0] !== "string", flat = nums ? m.flat() : [], lo = Math.min(...flat), hi = Math.max(...flat)
+    const mix = (a, b, t) => { const c = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.ValueToColor(a), Phaser.Display.Color.ValueToColor(b), 100, t * 100); return Phaser.Display.Color.GetColor(c.r, c.g, c.b) }
+    const g = this.add.graphics()
+    g.fillStyle(0x0b1524, 0.85).fillRect(left - 2, top - 2, w + 4, h + 4).lineStyle(0.5, 0x3fa9ff, 0.7).strokeRect(left - 2, top - 2, w + 4, h + 4)
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const v = m[y][x]
+      const color = nums ? mix(0x4fd97a, 0xff6b6b, (v - lo) / (hi - lo || 1)) : v === "#" ? 0x2a2833 : 0x3fa9ff
+      g.fillStyle(color, nums ? 0.85 : v === "#" ? 1 : 0.45).fillRect(left + x * cs + 0.3, top + y * cs + 0.3, cs - 0.6, cs - 0.6)
+    }
+    // start and end corners
+    g.fillStyle(0xe6fbff, 1).fillRect(left + 0.3, top + 0.3, cs - 0.6, cs - 0.6).fillStyle(0xffd75e, 1).fillRect(left + w - cs + 0.3, top + h - cs + 0.3, cs - 0.6, cs - 0.6)
+    add(g.setDepth(4))
+    const glow = this.add.rectangle(left + w / 2, top + h / 2, w + 8, h + 8, 0x3fa9ff, 0.12).setBlendMode(Phaser.BlendModes.ADD)
+    add(glow.setDepth(3))
+    this.tweens.add({ targets: glow, alpha: 0.35, duration: 1200, yoyo: true, repeat: -1, ease: "Sine.inOut" })
+  }
+  drawWiring(wiring, best, add) {
+    // switches on the left, lamps on the right; a glowing thread for each wire
+    const n = wiring.length, lamps = Math.max(4, ...wiring.flat().map(l => l + 1)), slots = n + lamps + 1
+    const step = Math.min(CELL, (best.run * CELL) / slots), x0 = best.x * CELL + (best.run * CELL - step * slots) / 2, y0 = px(best.y)
+    const X = i => x0 + step * (i + 0.5)
+    this.clearProps(x0 - 8, x0 + step * slots + 8, y0 - 60, y0 + 8)
+    this.levers = wiring.map((_, i) => add(this.add.image(X(i), y0, "doors", LEVER_OFF).setDepth(5)))
+    this.lamps = Array.from({ length: lamps }, (_, j) => add(this.add.image(X(n + 1 + j), y0 - 2, "icons", ICON.flame).setAlpha(0.3).setDepth(5)).setData("on", false))
+    const gl = this.add.graphics(), core = this.add.graphics()
+    gl.lineStyle(1.5, 0x3fa9ff, 0.22); core.lineStyle(0.5, 0xbff0ff, 0.9)
+    wiring.forEach((ls, i) => ls.forEach(j => {
+      const a = X(i), b = X(n + 1 + j), top = y0 - 10
+      const c = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(a, top), new Phaser.Math.Vector2((a + b) / 2, top - 6 - 3 * Math.abs(n + 1 + j - i)), new Phaser.Math.Vector2(b, top))
+      c.draw(gl, 24); c.draw(core, 24)
+    }))
+    add(gl.setDepth(3)); add(core.setDepth(4))
+    this.wiring = wiring
+  }
   drawSpans(spans, best, add) {
     const lo = Math.min(...spans.map(e => e[0])), hi = Math.max(...spans.map(e => e[1]))
     const xa = best.x * CELL + 10, xb = (best.x + best.run) * CELL - 10, X = t => xa + ((t - lo) / (hi - lo || 1)) * (xb - xa)
@@ -401,8 +470,15 @@ class Play extends Phaser.Scene {
   }
   label(it, v) {
     // "red:30" shows the red gem with 30 beside it
-    const [k, n] = String(v).split(":"), f = iconOf(k)
-    it.icon.setVisible(f !== undefined)
+    const [k, n] = String(v).split(":")
+    it.flip?.remove(); it.flip = null
+    if (LEVER[k] !== undefined) {
+      it.icon.setTexture("doors", LEVER[k]).setAngle(0).clearTint().setVisible(true).setX(0); it.t.setVisible(false)
+      if (k === "toggle") it.flip = this.time.addEvent({ delay: 500, loop: true, callback: () => it.icon.active && it.icon.setFrame(it.icon.frame.name == LEVER_ON ? LEVER_OFF : LEVER_ON) })
+      return
+    }
+    const f = iconOf(k)
+    it.icon.setTexture("icons", f ?? 14).setVisible(f !== undefined)
     if (f !== undefined) {
       it.icon.setFrame(f).setAngle(ARROW[k] ?? 0)
       if (k === "black") it.icon.setTint(0x5a5a70)
@@ -413,6 +489,16 @@ class Play extends Phaser.Scene {
   }
 
   async dataAction(a, tween) {
+    if (a.t === "submit" && this.wiring && Array.isArray(a.value)) {
+      // flip each pressed switch and the lamps it is wired to
+      for (const i of a.value) {
+        if (!this.levers[i]) continue
+        this.levers[i].setFrame(LEVER_ON)
+        for (const j of this.wiring[i]) { const l = this.lamps[j]; if (!l) continue; const on = !l.getData("on"); l.setData("on", on); l.setAlpha(on ? 1 : 0.3) }
+        await tween({ targets: this.levers[i], y: this.levers[i].y - 3, duration: 120, yoyo: true })
+      }
+      return
+    }
     const items = this.items ?? []
     if (!items.length) return
     if (a.t === "peek") {
@@ -472,7 +558,7 @@ class Play extends Phaser.Scene {
   }
 
   setLights(t) {
-    for (const l of this.lights) { const go = lightGreen(l.x, t); l.flame.setVisible(!go); l.ready.setVisible(go) }
+    for (const l of this.lights) { const go = lightGreen(l.x, t); for (const p of l.parts) p.setFrame(p.getData("base") + (go ? 0 : 78 * 4)) }
   }
   setHud() {
     const on = this.energy !== null && this.energy !== undefined && this.energy !== Infinity
