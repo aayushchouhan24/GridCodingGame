@@ -75,6 +75,7 @@ function renderInfo(run) {
       <button data-act="reset">Reset code</button>
       <button data-act="api">Commands</button>
       <button data-act="solution">Solution</button>
+      <button data-act="prev" ${level.index === 0 ? "disabled" : ""}>Previous level</button>
       <button data-act="next" class="${done.has(level.id) ? "primary" : ""}" ${level.index === levels.length - 1 ? "disabled" : ""}>Next level</button>
     </div>`
 }
@@ -197,6 +198,7 @@ export function initializeApp() {
       if (ok) import("../../scripts/solutions.js").then(m => { stopRun(); editor.setValue(m.default[level.id].trim() + "\n", 1) })
     })
     if (act === "next") { stopRun(); goTo(level.index + 1) }
+    if (act === "prev") { stopRun(); goTo(level.index - 1) }
   })
   const fromUrl = levels.find(l => l.id === new URLSearchParams(location.search).get("level"))
   const start = () => goTo(fromUrl ? fromUrl.index : store.get("gcg-level", 0))
