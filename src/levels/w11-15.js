@@ -107,12 +107,13 @@ while (lo <= hi) {
         map: GATE, answer: (d, v) => d.hidden[v] === d.target, hint: 'Look at the middle. Too small? The target is in the right half.',
       },
       {
-        name: 'Treasure Grid', goal: 'A coin hides somewhere in the room. map() gives the room as rows of text. Find the C, take it, then reach the flag.',
+        name: 'Treasure Grid', goal: 'A room full of chests: every one is a mimic (M) except the real one (C). Read map(), walk the clear lanes to the C, open it, then reach the exit.',
         learn: '`map()` returns an array of strings, one per row. `map()[y][x]` is the tile at column x, row y. P is you.',
         require: [/map\(\)/, 'Search the room with map().'], forbid: [[/look\(|isBlocked\(/, 'Find the coin with map(), not by walking around.']],
-        map: (d, r) => scatter(['P' + '.'.repeat(11), ...Array(6).fill('.'.repeat(12)), '.'.repeat(11) + 'F'], r, 'C', 1),
+        // chests on odd columns and rows; the even ones are clear lanes
+        map: (d, r) => { const real = r.int(0, 23); return Array.from({ length: 9 }, (_, y) => Array.from({ length: 13 }, (_, x) => (x + y === 0 ? 'P' : x === 12 && y === 0 ? 'F' : x % 2 && y % 2 ? ((y >> 1) * 6 + (x >> 1) === real ? 'C' : 'M') : '.')).join('')) },
         check: s => s.coins === 1 || 'Take the coin first.',
-        hint: 'Two nested loops over y and x. When m[y][x] === "C", walk right(x), down(y), then on to the flag.',
+        hint: 'Two nested loops find the C at (x, y). Mimics sit on odd rows and columns, so walk the even lane x - 1 down to row y, step right(1) into it, then up(1) and along row y - 1.',
       },
       {
         name: 'Search Boss', goal: 'Boss: the sorted hidden list has repeats. Submit the FIRST position whose value is >= data.target. At most 10 peeks.', require: [LOOP], maxOps: 10,

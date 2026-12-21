@@ -183,6 +183,7 @@ export function runCode(level, code, seed) {
       else if (c === 'K') { s.items.push('key'); grid[s.y][s.x] = '.'; act({ t: 'take', x: s.x, y: s.y }) }
       else if (c === 'E') { s.energy += level.pack ?? 5; grid[s.y][s.x] = '.'; act({ t: 'take', x: s.x, y: s.y, energy: s.energy }) }
       else if (c === 'T') { act({ t: 'trap' }); throw new Halt('You stepped on a trap.') }
+      else if (c === 'M') { act({ t: 'mimic', x: s.x, y: s.y }); act({ t: 'trap' }); throw new Halt('That chest was a mimic. Only the C on map() is real.') }
     }
     return moved
   }

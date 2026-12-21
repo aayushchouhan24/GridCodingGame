@@ -89,6 +89,7 @@ class Play extends Phaser.Scene {
     this.layer.removeAll(true)
     this.objects = {}
     this.lights = []
+    this.mimics = []
     const add = (o, x, y) => { this.layer.add(o); if (x !== undefined) this.objects[`${x},${y}`] = o; return o }
     SALT = snap.salt ?? 0
     this.extra?.forEach(o => o.destroy())
@@ -97,6 +98,12 @@ class Play extends Phaser.Scene {
     snap.grid.forEach((row, y) => row.forEach((c, x) => {
       const X = px(x), Y = px(y)
       if (c === "R") add(this.props(x, y), x, y)
+      else if (c === "M" || (c === "C" && snap.grid.some(r => r.includes("M")))) {
+        // a room of chests: one real (the C), the rest mimics that bite
+        const o = this.add.sprite(X, Y - 2, "chest", 0).setScale(0.8).setData("real", c === "C")
+        add(o, x, y)
+        if (c === "M") this.mimics.push(o)
+      }
       else if (c === "C" || (c >= "1" && c <= "9")) {
         const coin = this.add.container(X, Y, [this.add.sprite(0, 0, "coin").play({ key: "coin", startFrame: hash(x, y) % 4 })])
         if (c !== "C") coin.add(this.add.text(3, 1, c, { fontFamily: "monospace", fontSize: "9px", color: "#fff", stroke: "#000", strokeThickness: 2 }).setResolution(4))
@@ -595,6 +602,11 @@ class Play extends Phaser.Scene {
   }
 
   // At the goal: open the door and walk through it, or open the chest with gold popping out
+  bite(m, tween) {
+    m.play("chest_open").setTint(0xff5a5a)
+    return tween({ targets: m, scaleX: 0.95, scaleY: 0.65, duration: 90, yoyo: true, repeat: 2 })
+  }
+
   async reachGoal() {
     const goal = this.exitDoor, tween = cfg => new Promise(done => this.tweens.add({ ...cfg, onComplete: done }))
     goal.play(goal.texture.key + "_open")
@@ -654,7 +666,17 @@ class Play extends Phaser.Scene {
         const o = this.objects[`${a.x},${a.y}`]
         delete this.objects[`${a.x},${a.y}`]
         if (a.energy !== undefined) { this.energy = a.energy; this.setHud() }
-        if (o) tween({ targets: o, y: o.y - 12, alpha: 0, duration: 250 }).then(() => o.destroy())
+        if (o?.getData?.("real")) {
+          // the real chest opens and gives a key; every mimic snaps, showing what was avoided
+          o.play("chest_open")
+          const key = this.add.image(o.x, o.y - 6, "icons", 0).setDepth(9)
+          await tween({ targets: key, y: o.y - 26, duration: 350, ease: "Back.Out" })
+          tween({ targets: key, alpha: 0, delay: 500, duration: 300 }).then(() => key.destroy())
+          for (const m of this.mimics) this.bite(m, tween)
+        } else if (o) tween({ targets: o, y: o.y - 12, alpha: 0, duration: 250 }).then(() => o.destroy())
+      } else if (a.t === "mimic") {
+        const o = this.objects[`${a.x},${a.y}`]
+        if (o) await this.bite(o, tween)
       } else if (a.t === "open") {
         const o = this.objects[`${a.x},${a.y}`]
         if (o) await new Promise(done => { o.once("animationcomplete", done); o.play(`${o.getData("key")}_open`) })

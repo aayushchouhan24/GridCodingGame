@@ -118,7 +118,7 @@ export default {
   '12-1': 'for (let i = 0; i < size(); i++) { if (peek(i) === 1) { submit(i); break } }\nright(4)',
   '12-2': 'for (let i = 0; i < size(); i++) { if (peek(i) === data.target) { submit(i); break } }\nright(4)',
   '12-3': 'let lo = 0, hi = size() - 1\nwhile (lo <= hi) {\n  const mid = Math.floor((lo + hi) / 2), v = peek(mid)\n  if (v === data.target) { submit(mid); break }\n  if (v < data.target) lo = mid + 1; else hi = mid - 1\n}\nright(4)',
-  '12-4': 'const m = map()\nlet cx = 0, cy = 0\nfor (let y = 0; y < m.length; y++) for (let x = 0; x < m[y].length; x++) if (m[y][x] === "C") { cx = x; cy = y }\nright(cx); down(cy); right(11 - cx); down(7 - cy)',
+  '12-4': 'const m = map()\nlet cx = 0, cy = 0\nfor (let y = 0; y < m.length; y++) for (let x = 0; x < m[y].length; x++) if (m[y][x] === "C") { cx = x; cy = y }\nright(cx - 1); down(cy); right(1); up(1); right(12 - cx); up(cy - 1)',
   '12-5': 'let lo = 0, hi = size() - 1, ans = size()\nwhile (lo <= hi) {\n  const mid = Math.floor((lo + hi) / 2)\n  if (peek(mid) >= data.target) { ans = mid; hi = mid - 1 } else lo = mid + 1\n}\nsubmit(ans)\nright(4)',
   '13-1': 'let [a, b, c] = data.nums\nif (a > b) [a, b] = [b, a]\nif (b > c) [b, c] = [c, b]\nif (a > b) [a, b] = [b, a]\nsubmit([a, b, c])\nright(4)',
   '13-2': 'const c = [...data.coins]\nfor (let i = 0; i < c.length; i++) for (let j = 0; j < c.length - 1 - i; j++) if (c[j] < c[j + 1]) [c[j], c[j + 1]] = [c[j + 1], c[j]]\nsubmit(c)\nright(4)',
