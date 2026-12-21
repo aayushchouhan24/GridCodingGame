@@ -18,7 +18,8 @@ const ROCKS = [125, 127], KEY = 113, LEVER_OFF = 0, LEVER_ON = 120
 // row 3 holds plain water and submerged-floor variants. Corner keys: n/s = water above/below, w/e = water left/right.
 const WC = { cnw: 0, n: 1, cne: 2, w: 3, e: 5, csw: 6, s: 7, cse: 8, dl: 9, dm: 10, dr: 11, tl: 12, tr: 13, bl: 14, br: 15 }
 const HERO = 0 // knight; frame HERO + 14 is its second idle frame
-const hash = (x, y) => ((x * 73856093) ^ (y * 19349663)) >>> 0
+let SALT = 0 // per level, so two levels with the same shape still get different decor
+const hash = (x, y) => ((x * 73856093) ^ (y * 19349663) ^ (SALT * 83492791)) >>> 0
 
 class Play extends Phaser.Scene {
   constructor() { super("play") }
@@ -79,6 +80,7 @@ class Play extends Phaser.Scene {
     this.objects = {}
     this.lights = []
     const add = (o, x, y) => { this.layer.add(o); if (x !== undefined) this.objects[`${x},${y}`] = o; return o }
+    SALT = snap.salt ?? 0
     this.extra?.forEach(o => o.destroy())
     this.extra = [] // things drawn outside the layer, removed on the next show
     this.drawTerrain(snap, add)
@@ -113,6 +115,7 @@ class Play extends Phaser.Scene {
         this.lights.push({ x, flame, ready })
       }
     }))
+    this.drawData(snap, add)
     this.gates = Object.entries(this.objects).filter(([k]) => { const [x, y] = k.split(",").map(Number); return snap.grid[y][x] === "G" }).map(([, o]) => o)
     this.setLights(0)
     this.flag.setPosition(px(snap.flag.x), px(snap.flag.y))
@@ -272,6 +275,80 @@ class Play extends Phaser.Scene {
     return this.add.container(px(x), px(y), [this.add.image(-6, -2, "props", h % 8), this.add.image(6, 2, "props", (h >> 4) % 8)]).setScale(0.7)
   }
 
+  // The level's data on screen: one labelled crate per list item (or letter), on floor the hero cannot reach,
+  // or as plaques along the top wall if there is none. peek/swap/submit animate them during the replay.
+  drawData(snap, add) {
+    this.items = []
+    const d = snap.data ?? {}, label = v => (typeof v === "string" ? v : JSON.stringify(v) ?? "").slice(0, 6)
+    const list = Object.values(d).find(v => Array.isArray(v) && v.length && v.length <= 16 && v.every(e => e === null || typeof e !== "object"))
+    const word = Object.values(d).find(v => typeof v === "string" && v.length > 1 && v.length <= 12)
+    const vals = d.hidden ? d.hidden.map(() => "?") : list ?? word?.split("")
+    if (!vals) return
+    const g = snap.grid, open = (x, y) => (g[y]?.[x] ?? "#") !== "#"
+    const reach = new Set([`${snap.start.x},${snap.start.y}`]), todo = [[snap.start.x, snap.start.y]]
+    while (todo.length) {
+      const [x, y] = todo.pop()
+      for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (open(a, b) && !reach.has(`${a},${b}`)) { reach.add(`${a},${b}`); todo.push([a, b]) }
+    }
+    // longest run of free floor, lowest row first
+    let best = null
+    for (let y = g.length - 1; y >= 0; y--) for (let x = 0, run = 0; x <= g[y].length; x++) {
+      if (x < g[y].length && g[y][x] === "." && !reach.has(`${x},${y}`)) { run++; continue }
+      if (run * 2 >= vals.length && (!best || run > best.run)) best = { x: x - run, y, run }
+      run = 0
+    }
+    const plaque = !best, step = best ? Math.min(CELL, (best.run * CELL) / vals.length) : Math.min(CELL, (snap.w * CELL) / vals.length)
+    const x0 = best ? best.x * CELL + (best.run * CELL - step * vals.length) / 2 : snap.ox * CELL + (snap.w * CELL - step * vals.length) / 2
+    const y0 = best ? px(best.y) : snap.oy * CELL - 20
+    vals.forEach((v, i) => {
+      const c = this.add.container(x0 + step * (i + 0.5), y0)
+      if (!plaque) c.add(this.add.image(0, 4, "props", 4).setScale(step < CELL ? 0.55 : 0.8))
+      else c.add(this.add.rectangle(0, -2, step - 2, 12, 0x1b1a22).setStrokeStyle(1, 0x6d6a85))
+      const t = this.add.text(0, plaque ? -2 : -9, label(v), { fontFamily: "monospace", fontSize: "8px", color: "#ffe9a8", stroke: "#000", strokeThickness: 2 }).setOrigin(0.5).setResolution(6)
+      c.add([t, this.add.text(0, plaque ? 8 : 13, String(i), { fontFamily: "monospace", fontSize: "6px", color: "#9a97b5" }).setOrigin(0.5).setResolution(6)])
+      this.items.push({ c, t, value: label(v) })
+      add(c)
+    })
+  }
+
+  async dataAction(a, tween) {
+    const items = this.items ?? []
+    if (!items.length) return
+    if (a.t === "peek") {
+      const it = items[a.i]; if (!it) return
+      it.t.setText(String(a.value).slice(0, 6)).setColor("#7ee3ff")
+      await tween({ targets: it.c, y: it.c.y - 5, duration: 90, yoyo: true })
+    } else if (a.t === "swap") {
+      const p = items[a.i], q = items[a.j]; if (!p || !q || p === q) return
+      const [px1, qx1] = [p.c.x, q.c.x]
+      await Promise.all([tween({ targets: p.c, x: qx1, duration: 180 }), tween({ targets: q.c, x: px1, duration: 180 })])
+      ;[items[a.i], items[a.j]] = [q, p]
+    } else if (a.t === "submit") {
+      const v = a.value, glow = a.ok ? 0x4fd97a : 0xff6b6b
+      if (Array.isArray(v) && v.length === items.length) {
+        // put the crates in the submitted order
+        const slots = items.map(it => it.c.x), left = [...items]
+        await Promise.all(v.map((e, k) => {
+          const i = left.findIndex(it => it.value === (typeof e === "string" ? e : JSON.stringify(e)).slice(0, 6))
+          const it = i >= 0 ? left.splice(i, 1)[0] : left.shift()
+          return tween({ targets: it.c, x: slots[k], duration: 300 })
+        }))
+        items.forEach(it => it.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b"))
+        return
+      }
+      let i = items.findIndex(it => it.value === (typeof v === "string" ? v : JSON.stringify(v) ?? "").slice(0, 6))
+      if (i < 0 && Number.isInteger(v) && v >= 0 && v < items.length) i = v
+      const hit = items[i]
+      if (!hit) { await tween({ targets: items.map(it => it.c), x: "+=2", duration: 50, yoyo: true, repeat: 2 }); return }
+      hit.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b")
+      const ring = this.add.circle(hit.c.x, hit.c.y, 14, glow, 0.35)
+      this.layer.add(ring)
+      await tween({ targets: hit.c, y: hit.c.y - 8, duration: 160, yoyo: true })
+      if (a.ok) await tween({ targets: ring, scale: 1.8, alpha: 0, duration: 400 })
+      ring.destroy()
+    }
+  }
+
   // At the goal: open the door and walk through it, or open the chest with gold popping out
   async reachGoal() {
     const goal = this.exitDoor, tween = cfg => new Promise(done => this.tweens.add({ ...cfg, onComplete: done }))
@@ -339,8 +416,11 @@ class Play extends Phaser.Scene {
         this.player.play("hero_idle")
         await tween({ targets: this.player, alpha: 0, angle: 180, scale: 0.3, duration: 400 })
         this.player.setAngle(0).setScale(1)
+      } else if (a.t === "peek" || a.t === "swap") {
+        await this.dataAction(a, tween)
       } else if (a.t === "submit") {
         onLog(a.text, a.ok ? "#4fd97a" : "#ff6b6b")
+        await this.dataAction(a, tween)
       } else if (a.t === "log") onLog(a.text)
     }
     if (this.token === token) this.player.play("hero_idle")

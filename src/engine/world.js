@@ -36,21 +36,29 @@ export function createRng(seed) {
 }
 
 /** Builds the level for one run: its random data and its 20x20 grid (the map is centred, water around it). */
-// A one-row corridor is drawn as a room: wall above, a water channel below it, and a storage strip with
-// crates past the water. The added floor cannot be reached and every cell next to the path stays blocked.
-function roomy(rows) {
+// A one-row corridor is drawn as a room: wall above, a water channel below it, then a hall that differs per
+// level (pools, traps, a notched wall, props). The added floor cannot be reached and every cell next to the
+// path stays blocked, so the puzzle is unchanged. `v` picks the variant; the last floor row stays clear for
+// the level's data, which the game lays out there.
+function roomy(rows, v) {
   if (rows.length !== 1) return rows
-  const s = rows[0], n = s.length, m = n + 4 <= SIZE - 2 ? 2 : 1
-  if (n + 2 * m > SIZE) return rows
-  const wall = '#'.repeat(m), side = '.'.padStart(m, '#')
-  const props = Array.from({ length: n + 2 * m }, (_, i) => (i % 4 === 1 || i === 0 || i === n + 2 * m - 1 ? 'R' : '.')).join('')
-  return [wall + s + wall, side + '#'.repeat(n) + side.split('').reverse().join(''), '.'.repeat(n + 2 * m), props]
+  const s = rows[0], n = s.length, m = n + 4 <= SIZE - 2 && v % 3 ? 2 : 1, W = n + 2 * m
+  if (W > SIZE) return rows
+  const wall = '#'.repeat(m), side = '.'.padStart(m, '#'), row = f => Array.from({ length: W }, (_, i) => f(i)).join('')
+  const ends = row(i => (i === 0 || i === W - 1 ? 'R' : '.'))
+  const hall = [
+    ['.'.repeat(W), ends],
+    ['.'.repeat(W), row(i => (i > 0 && i < W - 1 && (i + v) % 5 < 2 ? '#' : '.')), ends], // small pools
+    ['.'.repeat(W), row(i => ((i + v) % 4 === 1 && i > 0 && i < W - 1 ? 'T' : '.')), ends], // spike traps
+    [ends, '.'.repeat(W), row(i => ((i + v) % 6 < 2 ? '#' : '.'))], // wall notches along the bottom
+  ][v % 4]
+  return [wall + s + wall, side + '#'.repeat(n) + side.split('').reverse().join(''), ...hall]
 }
 
 export function setup(level, seed) {
   const rng = createRng(seed)
   const data = level.data ? level.data(rng) : {}
-  const rows = roomy(typeof level.map === 'function' ? level.map(data, rng) : level.map)
+  const rows = roomy(typeof level.map === 'function' ? level.map(data, rng) : level.map, level.index ?? 0)
   const w = Math.max(...rows.map(r => r.length)), h = rows.length
   if (w > SIZE || h > SIZE) throw new Error(`Map of ${level.id} is ${w}x${h}, larger than ${SIZE}`)
   const ox = Math.floor((SIZE - w) / 2), oy = Math.floor((SIZE - h) / 2)
@@ -182,7 +190,7 @@ export function runCode(level, code, seed) {
       s.submitted = true
       s.answer = structuredClone(value)
       s.correct = !!level.answer?.(data, s.answer, s)
-      act({ t: 'submit', ok: s.correct, text: `submit(${show(value)}): ${s.correct ? 'correct!' : 'not correct'}` })
+      act({ t: 'submit', ok: s.correct, value: s.answer, text: `submit(${show(value)}): ${s.correct ? 'correct!' : 'not correct'}` })
       updateGate()
       return s.correct
     },
@@ -194,6 +202,7 @@ export function runCode(level, code, seed) {
       if (!s.hidden) throw new Error('This level has no hidden list.')
       if (level.maxOps && ++s.ops > level.maxOps) throw new Error(`Operation limit reached: ${level.maxOps} peeks and swaps.`)
       if (!Number.isInteger(i) || i < 0 || i >= s.hidden.length) throw new Error(`peek(${show(i)}) is outside the list (0 to ${s.hidden.length - 1}).`)
+      act({ t: 'peek', i, value: s.hidden[i] })
       return s.hidden[i]
     },
     swap: (i, j) => {
@@ -202,6 +211,7 @@ export function runCode(level, code, seed) {
       if (level.maxSwaps && ++s.swaps > level.maxSwaps) throw new Error(`Swap limit reached: ${level.maxSwaps} swaps.`)
       for (const k of [i, j]) if (!Number.isInteger(k) || k < 0 || k >= s.hidden.length) throw new Error(`swap(${show(i)}, ${show(j)}) is outside the list.`)
       ;[s.hidden[i], s.hidden[j]] = [s.hidden[j], s.hidden[i]]
+      act({ t: 'swap', i, j })
       updateGate()
     },
   }
