@@ -1,6 +1,6 @@
 import Phaser from "phaser"
 import gameConfig from "./Config.js"
-import { lightGreen } from "../engine/world.js"
+import { lightGreen, dataItems, tag } from "../engine/world.js"
 
 const { size, canvas, backgroundColor } = gameConfig
 // Each game cell is drawn as 2x2 dungeon tiles (32px), so walls get a real wall top and a 2-tile brick face
@@ -279,10 +279,11 @@ class Play extends Phaser.Scene {
   // at most 16; nothing when there is no such floor. peek/swap/submit animate them during the replay.
   drawData(snap, add) {
     this.items = []
-    const d = snap.data ?? {}, label = v => (typeof v === "string" ? v : JSON.stringify(v) ?? "").slice(0, 6)
-    const list = Object.values(d).find(v => Array.isArray(v) && v.length && v.length <= 16 && v.every(e => e === null || typeof e !== "object"))
-    const word = Object.values(d).find(v => typeof v === "string" && v.length > 1 && v.length <= 12)
-    const vals = d.hidden?.length <= 16 ? d.hidden.map(() => "?") : d.hidden ? null : list ?? word?.split("")
+    const d = snap.data ?? {}, n = d.hidden?.length ?? 0
+    this.listLen = n
+    // a long hidden list shows 12 chests, each standing for a slice; a peek lights the chest of its slice
+    this.slotOf = i => (n > 16 ? Math.round((i * 11) / (n - 1)) : i)
+    const vals = dataItems(d)
     if (!vals) return
     const g = snap.grid, open = (x, y) => (g[y]?.[x] ?? "#") !== "#"
     const reach = new Set([`${snap.start.x},${snap.start.y}`]), todo = [[snap.start.x, snap.start.y]]
@@ -304,10 +305,10 @@ class Play extends Phaser.Scene {
       const c = this.add.container(x0 + step * (i + 0.5), y0)
       // a small chest with a dark tag above it showing the value
       const chest = this.add.sprite(0, 2, "chest", 0).setScale(0.7)
-      const t = this.add.text(0, -11, label(v), { fontFamily: "monospace", fontSize: "6px", color: "#ffe9a8" }).setOrigin(0.5).setResolution(8)
+      const t = this.add.text(0, -11, v, { fontFamily: "monospace", fontSize: "6px", color: "#ffe9a8" }).setOrigin(0.5).setResolution(8)
       const tag = this.add.rectangle(0, -11, Math.max(10, t.width + 4), 8, 0x15141b, 0.85).setStrokeStyle(1, 0x3a3848)
       c.add([chest, tag, t])
-      this.items.push({ c, t, tag, chest, value: label(v) })
+      this.items.push({ c, t, tag, chest, value: v })
       add(c)
     })
   }
@@ -316,29 +317,29 @@ class Play extends Phaser.Scene {
     const items = this.items ?? []
     if (!items.length) return
     if (a.t === "peek") {
-      const it = items[a.i]; if (!it) return
-      it.t.setText(String(a.value).slice(0, 6)).setColor("#7ee3ff"); it.tag.width = Math.max(10, it.t.width + 4)
+      const it = items[this.slotOf(a.i)]; if (!it) return
+      it.t.setText((items.length < (this.listLen ?? 0) ? `${a.i}:` : "") + String(a.value).slice(0, 6)).setColor("#7ee3ff"); it.tag.width = Math.max(10, it.t.width + 4)
       await tween({ targets: it.c, y: it.c.y - 5, duration: 90, yoyo: true })
     } else if (a.t === "swap") {
-      const p = items[a.i], q = items[a.j]; if (!p || !q || p === q) return
+      const p = items[this.slotOf(a.i)], q = items[this.slotOf(a.j)]; if (!p || !q || p === q) return
       const [px1, qx1] = [p.c.x, q.c.x]
       await Promise.all([tween({ targets: p.c, x: qx1, duration: 180 }), tween({ targets: q.c, x: px1, duration: 180 })])
-      ;[items[a.i], items[a.j]] = [q, p]
+      ;[items[this.slotOf(a.i)], items[this.slotOf(a.j)]] = [q, p]
     } else if (a.t === "submit") {
       const v = a.value, glow = a.ok ? 0x4fd97a : 0xff6b6b
       if (Array.isArray(v) && v.length === items.length) {
         // put the crates in the submitted order
         const slots = items.map(it => it.c.x), left = [...items]
         await Promise.all(v.map((e, k) => {
-          const i = left.findIndex(it => it.value === (typeof e === "string" ? e : JSON.stringify(e)).slice(0, 6))
+          const i = left.findIndex(it => it.value === tag(e) || it.value.startsWith(`${e}:`))
           const it = i >= 0 ? left.splice(i, 1)[0] : left.shift()
           return tween({ targets: it.c, x: slots[k], duration: 300 })
         }))
         items.forEach(it => it.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b"))
         return
       }
-      let i = items.findIndex(it => it.value === (typeof v === "string" ? v : JSON.stringify(v) ?? "").slice(0, 6))
-      if (i < 0 && Number.isInteger(v) && v >= 0 && v < items.length) i = v
+      let i = items.findIndex(it => it.value === tag(v) || it.value.startsWith(`${v}:`))
+      if (i < 0 && Number.isInteger(v) && v >= 0 && v < Math.max(items.length, this.listLen ?? 0)) i = this.slotOf(v)
       const hit = items[i]
       if (!hit) { await tween({ targets: items.map(it => it.c), x: "+=2", duration: 50, yoyo: true, repeat: 2 }); return }
       hit.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b")
@@ -381,7 +382,9 @@ class Play extends Phaser.Scene {
     const moves = actions.filter(a => a.t === "move").length
     const speed = Math.max(25, Math.min(130, 9000 / Math.max(moves, 1)))
     const tween = cfg => new Promise(done => this.tweens.add({ ...cfg, onComplete: done }))
-    for (const a of actions) {
+    // the hero stops at the goal only if no later move, bump or crash follows
+    const lastMove = actions.findLastIndex(a => a.t === "move" || a.t === "crash" || a.t === "bump")
+    for (const [ai, a] of actions.entries()) {
       if (this.token !== token) return
       if (a.t === "move") {
         this.face(a.dir)
@@ -390,7 +393,7 @@ class Play extends Phaser.Scene {
         // Walk = a small hop from tile to tile
         await tween({ targets: { p: 0 }, p: 1, duration: speed, onUpdate: tw => { const p = tw.progress; this.player.setPosition(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p - Math.sin(p * Math.PI) * 4) } })
         this.player.setPosition(x1, y1)
-        if (x1 === this.flag.x && y1 === this.flag.y) await this.reachGoal()
+        if (x1 === this.flag.x && y1 === this.flag.y && ai === lastMove) await this.reachGoal()
         if (a.energy !== Infinity && a.energy !== null) this.energy = a.energy
         this.setLights(a.time); this.setHud()
       } else if (a.t === "wait") {
@@ -414,6 +417,14 @@ class Play extends Phaser.Scene {
         await tween({ targets: this.player, scale: 0.85, duration: 80, yoyo: true })
       } else if (a.t === "gate") {
         for (const o of this.gates) o.play(`${o.getData("key")}_${a.open ? "open" : "close"}`)
+      } else if (a.t === "crash") {
+        // ran into a wall or water: lurch forward, flash red, collapse
+        this.face(a.dir); this.player.play("hero_idle")
+        const [dx, dy] = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] }[a.dir]
+        await tween({ targets: this.player, x: this.player.x + dx * 12, y: this.player.y + dy * 12, duration: 120 })
+        this.player.setTint(0xff5050); this.cameras.main.shake(180, 0.006)
+        await tween({ targets: this.player, alpha: 0, angle: 90, scale: 0.5, duration: 400 })
+        this.player.clearTint().setAngle(0).setScale(1)
       } else if (a.t === "trap") {
         this.player.play("hero_idle")
         await tween({ targets: this.player, alpha: 0, angle: 180, scale: 0.3, duration: 400 })

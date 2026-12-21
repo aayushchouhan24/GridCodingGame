@@ -53,16 +53,34 @@ function roomy(rows, v, need = 0) {
     ['.'.repeat(W), row(i => (i > 0 && i < W - 1 && (i + v) % 5 < 2 ? '#' : '.')), ends], // small pools
     ['.'.repeat(W), row(i => ((i + v) % 4 === 1 && i > 0 && i < W - 1 ? 'T' : '.')), ends], // spike traps
     [ends, '.'.repeat(W), row(i => ((i + v) % 6 < 2 ? '#' : '.'))], // wall notches along the bottom
-  ][v % 4]
+    ['.'.repeat(W), row(i => (i > 1 && i < W - 2 && i % 2 === 0 ? 'R' : '.')), row(i => (i === 0 || i === W - 1 ? '.' : '#'))], // storeroom: crates, then a long pool
+    ['.'.repeat(W), row(i => (i === 1 || i === W - 2 ? 'R' : (i + v) % 5 === 2 ? 'T' : '.')), ends], // crates and traps
+  ][v % 6]
   return [pl + wall + s + wall + pr, pl + side + '#'.repeat(n) + side.split('').reverse().join('') + pr, ...hall]
+}
+
+// What the game lays out as chests for a level's data (max 16): a hidden list (12 slices when long), else the
+// first list (objects shown as "Di:2"), else a short word's letters, else an object's entries, else the scalars.
+export const tag = v => (v && typeof v === 'object' ? Object.values(v).join(':') : String(v)).slice(0, 6)
+export function dataItems(data = {}) {
+  const n = data.hidden?.length ?? 0
+  if (n) return n > 16 ? Array.from({ length: 12 }, (_, k) => `#${Math.round((k * (n - 1)) / 11)}`) : data.hidden.map(() => '?')
+  const vals = Object.entries(data).filter(([k]) => k !== 'energy')
+  const list = vals.find(([, v]) => Array.isArray(v) && v.length && v.length <= 16)
+  if (list) return list[1].map(tag)
+  const word = vals.find(([, v]) => typeof v === 'string' && v.length > 1 && v.length <= 12)
+  if (word) return word[1].split('')
+  const obj = vals.find(([, v]) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 16)
+  if (obj) return Object.entries(obj[1]).map(([k, v]) => tag(`${k}:${typeof v === 'object' ? JSON.stringify(v) : v}`))
+  const scalars = vals.filter(([, v]) => v !== null && typeof v !== 'object').slice(0, 16)
+  return scalars.length ? scalars.map(([k, v]) => tag(`${k}:${v}`)) : null
 }
 
 export function setup(level, seed) {
   const rng = createRng(seed)
   const data = level.data ? level.data(rng) : {}
   // how many data items the game will lay out as chests (see Game.drawData)
-  const items = Object.values(data).map(v => (Array.isArray(v) ? v.length : typeof v === 'string' ? v.length : 0)).filter(k => k <= 16)
-  const rows = roomy(typeof level.map === 'function' ? level.map(data, rng) : level.map, level.index ?? 0, Math.max(0, ...items))
+  const rows = roomy(typeof level.map === 'function' ? level.map(data, rng) : level.map, level.index ?? 0, dataItems(data)?.length ?? 0)
   const w = Math.max(...rows.map(r => r.length)), h = rows.length
   if (w > SIZE || h > SIZE) throw new Error(`Map of ${level.id} is ${w}x${h}, larger than ${SIZE}`)
   const ox = Math.floor((SIZE - w) / 2), oy = Math.floor((SIZE - h) / 2)
@@ -139,6 +157,8 @@ export function runCode(level, code, seed) {
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 0) throw new Error(`${dir}() needs a whole number of steps, got ${show(n)} (${typeof n}).`)
     let moved = 0
     for (let i = 0; i < n; i++) {
+      // walls and water are deadly, so a huge right(100) cannot reach the goal by luck; crates and doors only stop you
+      if (cell(s.x + dx, s.y + dy) === '#') { act({ t: 'crash', dir }); throw new Halt('You crashed into a wall or fell in the water. Count your steps.') }
       if (blocked(s.x + dx, s.y + dy)) { act({ t: 'bump', dir }); break }
       if (s.energy <= 0) throw new Error('Out of energy.')
       s.x += dx; s.y += dy; s.steps++; s.t++; moved++
