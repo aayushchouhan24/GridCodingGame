@@ -95,7 +95,9 @@ class Play extends Phaser.Scene {
         // A front door only fits between walls on its left and right; anywhere else it is seen side-on
         const walled = (snap.grid[y][x - 1] ?? "#") === "#" && (snap.grid[y][x + 1] ?? "#") === "#"
         const key = (c === "D" ? "door" : "gate") + (walled ? "" : "_side")
-        add(this.add.sprite(X, Y, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key), x, y)
+        const o = this.add.sprite(X, Y, key, c === "G" && snap.gateOpen ? 4 : 0).setData("key", key)
+        // side-on: top cap fixed to the base of the wall above, bottom cap standing on the floor before the rim
+        add(walled ? o : o.setOrigin(0.5, 0).setPosition(X, Y - 16).setScale(0.85), x, y)
         // the wall the door is set in: the same dark ledge on top as the walls beside it
         if (walled) for (const i of [0, 1]) add(this.add.image(X - 8 + 16 * i, Y - 24, "walls", 53))
       }
