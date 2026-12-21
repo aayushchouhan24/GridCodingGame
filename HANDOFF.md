@@ -32,7 +32,7 @@ The owner rejected every auto-decorated version: water everywhere, darker banks,
 - 1-5, and worlds 2–20 (`w01-05.js`, `w06-10.js`, `w11-15.js`, `w16-20.js`).
   - Many levels are `5x1` corridors or generated corridors (`carve`, `maze` in `src/levels/helpers.js`). Wrap them in rooms.
   - For levels that depend on walls (`isBlocked`, move-until-blocked loops, mazes, step limits), keep the walls next to the path, or the puzzle changes.
-- Gates (`G`) in corridors that run left-right look pasted on. Use `public/dungeon/spikegate.png` (5 frames, closed to open, 32x48) instead. It isn't hooked up yet. Front gates are fine when there are walls on both sides.
+- Doors and gates without walls on both sides draw as `spikegate.png` floor spikes that sink when opened (done).
 - Unused assets can be deleted: `exit.png`, `door_side.png`, `gate_side.png`, and maybe `water.png` shores if pools change.
 
 ## Check every change
