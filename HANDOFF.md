@@ -28,6 +28,7 @@ The owner rejected every auto-decorated version: water everywhere, darker banks,
 - Keep maps at 18x16 or smaller (the grid is 20x20 with padding).
 
 ## Still to do
+- One-row corridor levels are now wrapped automatically by `roomy()` in `src/engine/world.js` (wall, water channel, storage strip). Hand-design them only if they need more.
 - 1-5, and worlds 2–20 (`w01-05.js`, `w06-10.js`, `w11-15.js`, `w16-20.js`).
   - Many levels are `5x1` corridors or generated corridors (`carve`, `maze` in `src/levels/helpers.js`). Wrap them in rooms.
   - For levels that depend on walls (`isBlocked`, move-until-blocked loops, mazes, step limits), keep the walls next to the path, or the puzzle changes.

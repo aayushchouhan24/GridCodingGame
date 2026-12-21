@@ -36,10 +36,21 @@ export function createRng(seed) {
 }
 
 /** Builds the level for one run: its random data and its 20x20 grid (the map is centred, water around it). */
+// A one-row corridor is drawn as a room: wall above, a water channel below it, and a storage strip with
+// crates past the water. The added floor cannot be reached and every cell next to the path stays blocked.
+function roomy(rows) {
+  if (rows.length !== 1) return rows
+  const s = rows[0], n = s.length, m = n + 4 <= SIZE - 2 ? 2 : 1
+  if (n + 2 * m > SIZE) return rows
+  const wall = '#'.repeat(m), side = '.'.padStart(m, '#')
+  const props = Array.from({ length: n + 2 * m }, (_, i) => (i % 4 === 1 || i === 0 || i === n + 2 * m - 1 ? 'R' : '.')).join('')
+  return [wall + s + wall, side + '#'.repeat(n) + side.split('').reverse().join(''), '.'.repeat(n + 2 * m), props]
+}
+
 export function setup(level, seed) {
   const rng = createRng(seed)
   const data = level.data ? level.data(rng) : {}
-  const rows = typeof level.map === 'function' ? level.map(data, rng) : level.map
+  const rows = roomy(typeof level.map === 'function' ? level.map(data, rng) : level.map)
   const w = Math.max(...rows.map(r => r.length)), h = rows.length
   if (w > SIZE || h > SIZE) throw new Error(`Map of ${level.id} is ${w}x${h}, larger than ${SIZE}`)
   const ox = Math.floor((SIZE - w) / 2), oy = Math.floor((SIZE - h) / 2)
