@@ -291,7 +291,7 @@ class Play extends Phaser.Scene {
     this.slotOf = i => (n > 16 ? Math.round((i * 11) / (n - 1)) : i)
     const vals = dataItems(d)
     if (!vals) return
-    const g = snap.grid, open = (x, y) => (g[y]?.[x] ?? "#") !== "#"
+    const g = snap.grid, open = (x, y) => !"#R".includes(g[y]?.[x] ?? "#") // crates block too
     const reach = new Set([`${snap.start.x},${snap.start.y}`]), todo = [[snap.start.x, snap.start.y]]
     while (todo.length) {
       const [x, y] = todo.pop()
@@ -327,6 +327,16 @@ class Play extends Phaser.Scene {
       this.items.push(it)
       add(c)
     })
+    // keep the space above the chests clear of props
+    for (const p of this.layer.list) if (p.list?.[0]?.texture?.key === "props" && p.x > x0 - 8 && p.x < x0 + step * vals.length + 8 && p.y < y0 && p.y > y0 - 48) p.setVisible(false)
+    // a numeric target floats above the row as a coin with its value
+    if (Number.isFinite(d.target) && !hasLinks()) {
+      const cx = x0 + (step * vals.length) / 2, cy = y0 - 26
+      const coin = this.add.image(cx - 6, cy, "icons", ICON.coin).setScale(0.8), t = this.add.text(cx + 3, cy, String(d.target), { fontFamily: "monospace", fontSize: "8px", fontStyle: "bold", color: "#ffe9a8", stroke: "#15141b", strokeThickness: 3 }).setOrigin(0, 0.5).setResolution(8)
+      add(coin.setDepth(6)); add(t.setDepth(6))
+      this.tweens.add({ targets: [coin, t], y: cy - 3, duration: 1000, yoyo: true, repeat: -1, ease: "Sine.inOut" })
+    }
+    function hasLinks() { return Object.values(d).some(o => isEdges(o) || (o && typeof o === "object" && !Array.isArray(o) && Object.values(o).every(e => Array.isArray(e)))) }
     // a graph ({ A: ["B", "C"], ... }) links its chests with glowing magic threads, sparks running along them
     // graph links as [a, b, cost?]: from an adjacency object or a road list
     const adj = Object.values(d).find(o => o && typeof o === "object" && !Array.isArray(o) && Object.values(o).every(e => Array.isArray(e) && e.every(n => n in o)))
@@ -425,6 +435,11 @@ class Play extends Phaser.Scene {
           return tween({ targets: it.c, x: slots[k], duration: 300 })
         }))
         items.forEach(it => { it.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b"); if (!a.ok) it.icon.setTint(0xff6b6b) })
+        return
+      }
+      // a list of positions opens each of those chests
+      if (Array.isArray(v) && v.length && v.every(k => Number.isInteger(k) && k >= 0 && k < items.length)) {
+        await Promise.all(v.map(k => { const it = items[k]; it.chest.play("chest_open"); it.t.setColor(a.ok ? "#4fd97a" : "#ff6b6b"); return tween({ targets: it.c, y: it.c.y - 6, duration: 160, yoyo: true }) }))
         return
       }
       let i = items.findIndex(it => it.value === tag(v) || it.value.startsWith(`${v}:`))
