@@ -328,22 +328,25 @@ class Play extends Phaser.Scene {
     const graph = Object.values(d).find(o => o && typeof o === "object" && !Array.isArray(o) && Object.values(o).every(e => Array.isArray(e) && e.every(n => n in o)))
     if (graph) {
       const keys = Object.keys(graph), done = new Set()
-      const glow = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD), core = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD)
-      glow.lineStyle(4, 0x3fa9ff, 0.18); core.lineStyle(1, 0x9fe6ff, 0.8)
+      // normal blending so crossings don't pile up into bright blobs
+      const glow = this.add.graphics(), core = this.add.graphics()
+      glow.lineStyle(1.5, 0x3fa9ff, 0.22); core.lineStyle(0.5, 0xbff0ff, 0.9)
       for (const a of keys) for (const b of graph[a]) {
         const i = keys.indexOf(a), j = keys.indexOf(b), id = [i, j].sort().join()
         if (i === j || done.has(id)) continue
         done.add(id)
         const xa = x0 + step * (i + 0.5), xb = x0 + step * (j + 0.5), top = y0 - 12
-        const curve = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(xa, top), new Phaser.Math.Vector2((xa + xb) / 2, top - 7 * Math.abs(i - j)), new Phaser.Math.Vector2(xb, top))
+        const curve = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(xa, top), new Phaser.Math.Vector2((xa + xb) / 2, top - 4 - 9 * Math.abs(i - j)), new Phaser.Math.Vector2(xb, top))
         curve.draw(glow, 24); curve.draw(core, 24)
-        const spark = this.add.circle(xa, top, 1.5, 0xe6fbff).setBlendMode(Phaser.BlendModes.ADD)
+        const spark = this.add.circle(xa, top, 1, 0xe6fbff).setBlendMode(Phaser.BlendModes.ADD)
         const p = { t: 0 }
         this.tweens.add({ targets: p, t: 1, duration: 1400 + 300 * Math.abs(i - j), delay: done.size * 220, repeat: -1, yoyo: true, ease: "Sine.inOut", onUpdate: () => { const v = curve.getPoint(p.t); spark.setPosition(v.x, v.y) } })
         add(spark.setDepth(5))
       }
       add(glow.setDepth(3)); add(core.setDepth(4))
       this.tweens.add({ targets: glow, alpha: 0.5, duration: 1100, yoyo: true, repeat: -1, ease: "Sine.inOut" })
+      // a rune dot where the threads meet each letter
+      keys.forEach((_, i) => add(this.add.circle(x0 + step * (i + 0.5), y0 - 12, 1, 0xbff0ff).setStrokeStyle(0.5, 0x3fa9ff).setDepth(5)))
       // node letters glow like runes
       for (const it of this.items) it.t.setColor("#bff0ff").setStroke("#0b2a4a", 3).setShadow(0, 0, "#3fa9ff", 6, true, true)
     }
